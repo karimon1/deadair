@@ -1,4 +1,4 @@
-// DEAD AIR - server browser menu page: LAN broadcast discovery, favorites (internet servers
+// SLOPARENA - server browser menu page: LAN broadcast discovery, favorites (internet servers
 // queried directly), ping, player counts, join on select.
 #include <algorithm>
 #include <cstdio>
@@ -10,7 +10,7 @@ namespace da {
 
 std::shared_ptr<MenuPage> GameApp::browserPage() {
     auto p = std::make_shared<MenuPage>();
-    p->title = "SIGNAL GUIDE";
+    p->title = "SERVER BROWSER";
     p->pageNumber = "P330";
     p->subtitle = "SCANNING LAN (UDP BROADCAST) AND FAVORITES";
     p->footer = "AUTO-REFRESH 5S";

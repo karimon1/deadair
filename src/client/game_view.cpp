@@ -18,6 +18,8 @@ Vec3 weaponColor(int w) {
     switch (w) {
         case WP_LAUNCHER: return {1.0f, 0.55f, 0.15f};
         case WP_RIFLE: return {0.35f, 0.9f, 1.0f};
+        case WP_STATIC_RIFLE: return {1.0f, 0.58f, 0.2f};
+        case WP_CUTTER: return {1.0f, 0.38f, 0.12f};
         default: return {0.6f, 1.0f, 0.4f};
     }
 }
@@ -39,6 +41,7 @@ void GameView::reset() {
     for (auto& [id, h] : rocketLoops_) a_->stopLoop(h);
     rocketLoops_.clear();
     damageFx_ = flashFx_ = glitchFx_ = shake_ = deathFx_ = hitMarker_ = 0;
+    aimPitch_ = recoilVelocity_ = kick_ = muzzleFlash_ = 0;
     lastHealth_ = 100;
     wasAlive_ = true;
     pickupAge_ = 99;
@@ -106,10 +109,33 @@ void GameView::handleLocal(const LocalEvent& e, ClientSession& s) {
             break;
         case LocalEvent::Step: break;
         case LocalEvent::Fire: {
-            static const SoundId snd[] = {SND_FIRE_NOISE, SND_FIRE_MORTAR, SND_FIRE_RIFLE};
-            a_->play2D(snd[std::clamp(e.weapon, 0, 2)], 0.8f, e.weapon == WP_NOISE ? 0.95f + hash01((uint32_t)(kick_ * 1e4f)) * 0.1f : 1.0f);
-            kick_ = e.weapon == WP_NOISE ? 0.35f : 1.0f;
+            static const SoundId snd[] = {SND_FIRE_NOISE, SND_FIRE_MORTAR, SND_FIRE_RIFLE, SND_FIRE_STATIC, SND_FIRE_SHORTWAVE};
+            uint32_t seed = (uint32_t)(pm.origin.x * 17 + pm.origin.z * 31) ^ (uint32_t)(e.weapon * 7919 + kick_ * 10000.0f);
+            a_->play2D(snd[std::clamp(e.weapon, 0, WP_COUNT - 1)], 0.8f, 0.96f + hash01(seed) * 0.08f);
+            float force = e.weapon == WP_CUTTER ? 0.9f : (e.weapon == WP_STATIC_RIFLE ? 0.72f : (e.weapon == WP_NOISE ? 0.18f : 0.55f));
+            kick_ = std::min(1.8f, kick_ + force);
+            recoilVelocity_ += force * (e.weapon == WP_CUTTER ? 19.0f : 15.0f);
             muzzleFlash_ = 1.0f;
+            muzzlePhase_ = hash01(seed + 81u) * 360.0f;
+            {
+                Vec3 f = anglesToForward(localYaw_, localPitch_);
+                Vec3 pos = eyePos_ + f * 44.0f + yawToRight(localYaw_) * 8.5f - Vec3{0, 9.5f, 0};
+                Vec3 color = weaponColor(e.weapon);
+                r_->particles.muzzle(pos, f, color);
+                Particle smoke;
+                smoke.pos = pos; smoke.vel = f * 20.0f + Vec3{0, 22, 0};
+                smoke.color = {0.42f, 0.39f, 0.3f, 0.42f}; smoke.colorEnd = {0.22f, 0.23f, 0.2f, 0.0f};
+                smoke.size = 3.0f; smoke.sizeEnd = 13.0f; smoke.life = smoke.maxLife = 0.24f;
+                smoke.gravity = -5.0f; smoke.additive = false; r_->particles.emit(smoke);
+                Particle casing;
+                casing.pos = pos - yawToRight(localYaw_) * 2.0f;
+                casing.vel = yawToRight(localYaw_) * 75.0f + Vec3{0, 55.0f, 0} + f * -18.0f;
+                casing.color = {0.82f, 0.56f, 0.2f, 1}; casing.colorEnd = {0.45f, 0.3f, 0.13f, 0};
+                casing.size = 1.5f; casing.sizeEnd = 0.4f; casing.life = casing.maxLife = 0.48f;
+                casing.gravity = -210.0f; casing.drag = 0.8f; casing.shape = PShape::Pixel; casing.additive = false;
+                r_->particles.emit(casing);
+                lights_.push_back({{pos, 150.0f, color * 1.5f}, 0.055f, 0.055f});
+            }
             if (e.weapon == WP_RIFLE) glitchFx_ = std::max(glitchFx_, 0.25f);
             break;
         }
@@ -121,16 +147,28 @@ void GameView::handleEvent(const GameEvent& e, ClientSession& s, float time) {
     auto name = [&](int id) { return s.playerName(id); };
     switch (e.type) {
         case EventType::ShotNoise: {
+            int weapon = std::clamp((int)e.c, 0, WP_COUNT - 1);
+            const bool heavy = weapon == WP_STATIC_RIFLE || weapon == WP_CUTTER;
+            Vec3 tracerColor = heavy ? Vec3{1.0f, 0.66f, 0.3f} : Vec3{0.6f, 1.0f, 0.4f};
             Vec3 start = e.a == me ? gunPos(s.lastSnapshot().selfYaw, 0) : e.p0;
             if (e.a == me) start = eyePos_ + normalize(e.p1 - eyePos_) * 18.0f + Vec3{0, -5, 0};
-            r_->particles.beam(start, e.p1, {0.6f, 1.0f, 0.4f, 0.5f}, 1.2f, 0.08f, false);
-            r_->particles.impact(e.p1, normalize(e.p0 - e.p1), e.b ? Vec3{1.0f, 0.3f, 0.2f} : Vec3{0.8f, 0.9f, 0.6f}, 4);
+            r_->particles.beam(start, e.p1, Vec4(tracerColor, heavy ? 0.65f : 0.5f), heavy ? 1.5f : 1.2f, 0.08f, false);
+            r_->particles.impact(e.p1, normalize(e.p0 - e.p1), e.b ? Vec3{1.0f, 0.3f, 0.2f} : Vec3{0.8f, 0.9f, 0.6f}, heavy ? 7 : 4);
             if (e.a != me) {
-                a_->play(SND_FIRE_NOISE, e.p0, 0.7f);
-                r_->particles.muzzle(e.p0, normalize(e.p1 - e.p0), weaponColor(WP_NOISE));
+                SoundId fire = weapon == WP_STATIC_RIFLE ? SND_FIRE_STATIC : (weapon == WP_CUTTER ? SND_FIRE_SHORTWAVE : SND_FIRE_NOISE);
+                Vec3 dir = normalize(e.p1 - e.p0);
+                Vec3 right = yawToRight(0);
+                for (const RemotePlayerView& remote : s.remotePlayers()) if (remote.id == e.a) { right = yawToRight(remote.yaw); break; }
+                Vec3 muzzle = e.p0 + dir * 44.0f + right * 8.5f + Vec3{0, -9.5f, 0};
+                a_->play(fire, muzzle, 0.7f, 0.96f + hash01((uint32_t)(time * 1000) + e.a) * 0.08f);
+                r_->particles.muzzle(muzzle, dir, weaponColor(weapon));
+                Particle smoke; smoke.pos = muzzle; smoke.vel = dir * 18.0f + Vec3{0, 16, 0};
+                smoke.color = {0.4f, 0.37f, 0.3f, 0.4f}; smoke.colorEnd = {0.2f, 0.2f, 0.18f, 0};
+                smoke.size = 3; smoke.sizeEnd = 12; smoke.life = smoke.maxLife = 0.22f; smoke.additive = false;
+                r_->particles.emit(smoke);
+                lights_.push_back({{muzzle, 125.0f, weaponColor(weapon) * 1.5f}, 0.045f, 0.045f});
             }
             a_->play(SND_IMPACT, e.p1, 0.25f);
-            lights_.push_back({{e.p0, 120.0f, {0.5f, 0.9f, 0.3f}}, 0.05f, 0.05f});
             break;
         }
         case EventType::ShotRifle: {
@@ -189,7 +227,8 @@ void GameView::handleEvent(const GameEvent& e, ClientSession& s, float time) {
             SoundId snd = SND_PICKUP_HEALTH;
             switch (e.b) {
                 case IT_ARMOR: case IT_SHARD: snd = SND_PICKUP_ARMOR; col = {1.0f, 0.8f, 0.3f}; break;
-                case IT_LAUNCHER: case IT_RIFLE: case IT_AMMO_LAUNCHER: case IT_AMMO_RIFLE: case IT_AMMO_NOISE:
+                case IT_LAUNCHER: case IT_RIFLE: case IT_STATIC_RIFLE: case IT_SHORTWAVE_CARBINE:
+                case IT_AMMO_LAUNCHER: case IT_AMMO_RIFLE: case IT_AMMO_NOISE: case IT_AMMO_STATIC: case IT_AMMO_SHORTWAVE:
                     snd = SND_PICKUP_WEAPON;
                     col = {0.4f, 0.9f, 1.0f};
                     break;
@@ -261,7 +300,10 @@ void GameView::handleEvent(const GameEvent& e, ClientSession& s, float time) {
     (void)time;
 }
 
-void GameView::update(float dt, float time, ClientSession& s, float yaw, float pitch, int wishWeapon) {
+void GameView::update(float dt, float time, ClientSession& s, float yaw, float pitch, int wishWeapon, bool ads) {
+    ads_ += ((ads ? 1.0f : 0.0f) - ads_) * (1.0f - std::exp(-dt * 16.0f));
+    localYaw_ = yaw;
+    localPitch_ = pitch;
     PlayerMove pm = s.localMoveInterpolated();
     bool alive = s.localAlive();
     bool crouched = pm.flags & PMF_CROUCHED;
@@ -305,7 +347,10 @@ void GameView::update(float dt, float time, ClientSession& s, float yaw, float p
     auto decay = [&](float& v, float rate) { v = std::max(0.0f, v - dt * rate); };
     decay(landDip_, 40.0f);
     decay(kick_, 5.0f);
-    decay(muzzleFlash_, 14.0f);
+    decay(muzzleFlash_, 50.0f);
+    recoilVelocity_ += -aimPitch_ * 55.0f * dt;
+    recoilVelocity_ *= std::exp(-10.0f * dt);
+    aimPitch_ = clampf(aimPitch_ + recoilVelocity_ * dt, -8.0f, 8.0f);
     decay(damageFx_, 1.6f);
     decay(flashFx_, 2.5f);
     decay(glitchFx_, 2.5f);
@@ -384,7 +429,7 @@ void GameView::buildScene(SceneView& v, ClientSession& s, float yaw, float pitch
     cam.pos = eyePos_ + Vec3{0, bobUp - landDip_, 0};
     float sh = shake_ * shake_;
     cam.yaw = yaw + (hash01((uint32_t)(time * 60)) - 0.5f) * sh * 3.0f;
-    cam.pitch = pitch + (hash01((uint32_t)(time * 60) + 99u) - 0.5f) * sh * 3.0f - kick_ * 1.2f;
+    cam.pitch = pitch + (hash01((uint32_t)(time * 60) + 99u) - 0.5f) * sh * 3.0f;
     // slight roll into strafes, more when dead
     Vec3 right = yawToRight(yaw);
     float side = dot(pm.velocity, right);
@@ -392,6 +437,7 @@ void GameView::buildScene(SceneView& v, ClientSession& s, float yaw, float pitch
     rollSmooth_ += (rollTarget - rollSmooth_) * 0.15f;
     cam.roll = rollSmooth_;
     float fov = clampf(cfg_->getFloat("cl_fov", 100.0f), 60.0f, 130.0f);
+    if (lastWeaponShown_ == WP_NOISE) fov += (68.0f - fov) * ads_;
     cam.fovY = Camera::vfovFromHfov43(fov);
     cam.aspect = aspect;
     (void)bob;
@@ -451,10 +497,8 @@ void GameView::buildScene(SceneView& v, ClientSession& s, float yaw, float pitch
     v.vm.kick = kick_;
     v.vm.lower = weaponLower_;
     v.vm.flash = muzzleFlash_;
-    if (muzzleFlash_ > 0.95f) {
-        Vec3 f = anglesToForward(yaw, pitch);
-        r_->particles.muzzle(eyePos_ + f * 26.0f + yawToRight(yaw) * 6.0f - Vec3{0, 6, 0}, f, weaponColor(s.lastSnapshot().weapon));
-    }
+    v.vm.flashPhase = muzzlePhase_;
+    v.vm.ads = lastWeaponShown_ == WP_NOISE ? ads_ : 0.0f;
 }
 
 void GameView::fillHud(HudData& h, ClientSession& s, bool singlePlayer) {

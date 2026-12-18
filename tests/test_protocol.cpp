@@ -1,5 +1,7 @@
 // Protocol serialization and malformed-input rejection tests.
 #include <cstring>
+#include <chrono>
+#include <filesystem>
 
 #include "core/rng.h"
 #include "networking/protocol.h"
@@ -31,6 +33,7 @@ SnapshotMsg sampleSnapshot() {
     s.weapon = WP_RIFLE;
     s.weaponMask = 7;
     s.ammo[0] = 100; s.ammo[1] = 5; s.ammo[2] = 9;
+    s.ammo[WP_STATIC_RIFLE] = 73; s.ammo[WP_CUTTER] = 91;
     s.selfAlive = 1;
     s.selfSpawnCount = 3;
     for (int i = 0; i < 5; ++i) {
@@ -65,7 +68,7 @@ TEST(snapshot_roundtrip) {
     CHECK_NEAR(d->players[2].velocity.z, -50.0, 0.2);
     CHECK(d->projectiles.size() == 1 && d->projectiles[0].id == 7);
     CHECK(d->itemMask == s.itemMask);
-    CHECK(d->ammo[2] == 9);
+    CHECK(d->ammo[2] == 9 && d->ammo[WP_STATIC_RIFLE] == 73 && d->ammo[WP_CUTTER] == 91);
 }
 
 TEST(snapshot_truncations_rejected) {
@@ -168,12 +171,12 @@ TEST(hello_welcome_roundtrip) {
 }
 
 TEST(events_and_scores_roundtrip) {
-    std::vector<GameEvent> ev = {{EventType::ShotRifle, 1, 2, 0, {1, 2, 3}, {4, 5, 6}},
+    std::vector<GameEvent> ev = {{EventType::ShotNoise, 1, 2, (int16_t)WP_STATIC_RIFLE, {1, 2, 3}, {4, 5, 6}},
                                  {EventType::Kill, 1, 2, (int16_t)WP_RIFLE, {0, 0, 0}, {}}};
     ByteWriter w;
     writeEvents(w, ev);
     auto d = decode(w, readEvents);
-    CHECK(d && d->size() == 2 && (*d)[0].p1 == Vec3(4, 5, 6) && (*d)[1].type == EventType::Kill);
+    CHECK(d && d->size() == 2 && (*d)[0].p1 == Vec3(4, 5, 6) && (*d)[0].c == WP_STATIC_RIFLE && (*d)[1].type == EventType::Kill);
 
     ScoresMsg s;
     s.entries.push_back({2, "A", 5, 1, 33, false});
@@ -249,6 +252,19 @@ TEST(config_inline_comments_and_quotes) {
     CHECK(c.getInt("sv_port") == 27961);
     CHECK(c.getString("cl_name") == "A#B");
     CHECK_NEAR(c.getFloat("audio.master"), 0.5f, 1e-6f);
+}
+
+TEST(config_binding_comment_char_roundtrip) {
+    auto path = std::filesystem::temp_directory_path() /
+                ("deadair-bind-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".cfg");
+    da::Config before;
+    before.set("bind_semicolon", ";");
+    CHECK(before.saveFile(path.string()));
+    da::Config after;
+    CHECK(after.loadFile(path.string()));
+    CHECK(after.getString("bind_semicolon") == ";");
+    std::error_code ec;
+    std::filesystem::remove(path, ec);
 }
 
 TEST(shipped_example_configs_parse) {

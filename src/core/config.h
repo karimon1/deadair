@@ -15,6 +15,7 @@ public:
     void applyArgs(int argc, char** argv);
 
     bool has(const std::string& key) const { return values_.count(key) != 0; }
+    void erase(const std::string& key) { values_.erase(key); }
     std::string getString(const std::string& key, const std::string& def = "") const;
     int getInt(const std::string& key, int def = 0) const;
     float getFloat(const std::string& key, float def = 0.0f) const;

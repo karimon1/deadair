@@ -1,15 +1,18 @@
-# DEAD AIR
+# SLOPARENA
 
 *A continuous broadcast from Sublevel 9.*
 
-DEAD AIR is a fast multiplayer arena shooter for Linux. It's native C++20 with OpenGL 3.3
+SLOPARENA is a fast multiplayer arena shooter for Linux. It's native C++20 with OpenGL 3.3
 core, SDL3, OpenAL Soft and ENet, and has no engine or web runtime. It's set in a surreal
 low-budget future that looks like a late-90s institutional broadcast: brutalist office
-interiors, harsh fluorescent light, sickly green-yellow and cold blue, crushed shadows, CRT and
-VHS signal artifacts, and hostile teletext typography. All art, sound, text, models and maps are
+interiors, harsh fluorescent light, sickly green-yellow and cold blue, crushed shadows, analog
+video artifacts, and hostile teletext typography. All art, sound, text, models and maps are
 original and procedurally generated in this repository.
 
 ## Quick start
+
+Version 1.2.0 adds two automatic weapons and configurable input capture. Multiplayer now uses
+protocol version 4, so all players and servers must update; 1.1.0 cannot connect.
 
 ```sh
 ./run_game.sh        # builds on first run, then launches the client
@@ -21,8 +24,8 @@ To install a menu entry for your user (no root needed), run
 
 ### Windows
 
-Download `DEADAIR-windows-x64.zip` from the
-[latest release](https://github.com/karimon1/deadair/releases/latest), extract it and run
+Download `SLOPARENA-windows-x64.zip` from the
+[latest release](https://github.com/karimon1/sloparena/releases/latest), extract it and run
 `deadair.exe`. Windows and Linux players can join each other's servers: the network protocol is
 identical. The Windows build is produced by GitHub Actions (MSYS2 / MinGW-w64, see
 `.github/workflows/build.yml`).
@@ -35,11 +38,12 @@ Requirements and installation steps for other distributions are in
 | Input | Action |
 |---|---|
 | Mouse | look |
+| Xbox controller | left stick move, right stick look, A jump, B crouch, RT fire, LT aim, bumpers change weapon, Start menu |
 | W A S D | move |
-| Space / Mouse2 | jump. Hold to bunny-hop: speed is kept on landing |
+| Space | jump. Hold to bunny-hop: speed is kept on landing |
 | Left Ctrl | crouch |
-| Mouse1 | fire |
-| 1 2 3, wheel, Q | NOISE CARBINE, SIGNAL MORTAR, BROADCAST RIFLE |
+| Mouse1 / Mouse2 | fire / aim with Noise Carbine |
+| 1 2 3 4 5, wheel, Q | five weapons, or cycle with wheel / Q |
 | Tab | roster (scoreboard) |
 | T | chat (multiplayer) |
 | Esc | menu. Single player pauses |
@@ -55,6 +59,12 @@ half self-damage).
 - **NOISE CARBINE:** rapid hitscan, slight spread. You spawn with it.
 - **SIGNAL MORTAR:** a splash projectile with knockback.
 - **BROADCAST RIFLE:** an instant beam (80 damage) with a long refire.
+- **STATIC RIFLE:** a full-length, wood-furnished automatic rifle (15 damage, about 600 RPM).
+- **SHORTWAVE CARBINE:** a compact, faster automatic weapon with more burst spread.
+
+Open **Settings → Controls** and click or select a binding to capture a key, mouse button or
+wheel direction. The new assignment is saved as soon as it is captured; Escape cancels, and
+Backspace/Delete clears it.
 
 **Items.** VITAL FLUID (+25), MEGA DOSE (+100, up to 200), CORPORATE ARMOR (+50), PLATE (+5)
 and ammo.
@@ -107,14 +117,14 @@ Built executables:
   `./run_game.sh --r_scale=0.75 --connect=10.0.0.5`. These overrides are not saved.
 - **Server.** Settings are in `config/server.cfg` (all keys are documented there) and accept the
   same `--key=value` / `+key value` overrides.
-- **Graphics.** Every signal effect (grade, chroma, VHS bleed, noise, distortion, persistence, CRT
-  scanlines/curvature/interlace/vignette) can be toggled and tuned independently. Use
+- **Graphics.** Every remaining signal effect (grade, chroma, VHS bleed, noise, distortion and
+  persistence) can be toggled and tuned independently. Use
   MENU → SETTINGS → SIGNAL EFFECTS, or the `fx_*` keys.
 - **Older GPUs.** Lower `r_scale` (internal resolution), set `r_quality = 0`, set
-  `fps_max = 60`, or turn off `fx_persistence` and `fx_crt`.
+  `fps_max = 60`, or turn off `fx_persistence`.
 
 Measured on an Intel HD Graphics 6000 (Broadwell iGPU, Mesa 26) at 1440×847 with vsync off,
-with all effects on and 3 bots: about 110–150 FPS on average. Bandwidth is about 5–7 KB/s
+with all remaining effects on and 3 bots: about 110–150 FPS on average. Bandwidth is about 5–7 KB/s
 downstream and about 5 KB/s upstream per client. The HUD telemetry shows live FPS, latency,
 bandwidth, packet loss, snapshot rate and prediction error.
 
@@ -130,7 +140,7 @@ bandwidth, packet loss, snapshot rate and prediction error.
 | `src/client` | network session (prediction, reconciliation, interpolation), app, game view, browser |
 | `src/bots` | navigation graph (validated by simulating movement), A*, bot brains |
 | `src/renderer` | GL loader, shader manager with hot reload, textures, world/model/particle rendering, post chain |
-| `src/ui` | font baking, 2D batch, teletext menu framework, HUD |
+| `src/ui` | font baking, 2D batch, Windows-era server browser style menu framework, HUD |
 | `src/audio` | procedural sound synthesis, OpenAL spatial playback and ambience |
 | `src/assets` | procedural meshes (props, characters), OBJ I/O |
 | `src/utilities` | small standalone helpers (PNG encoder) |

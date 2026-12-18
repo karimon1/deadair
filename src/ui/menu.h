@@ -12,7 +12,7 @@
 
 namespace da {
 
-enum class MenuItemKind { Action, Toggle, Slider, Choice, Text, Label, Spacer };
+enum class MenuItemKind { Action, Toggle, Slider, Choice, Text, Bind, Label, Spacer };
 
 struct MenuItem {
     MenuItemKind kind = MenuItemKind::Action;
@@ -30,6 +30,7 @@ struct MenuItem {
     std::function<void()> action;
     std::function<void()> onChange;
     std::function<std::string()> dynamicLabel;
+    std::function<std::string()> dynamicValue;
     Vec4 color{0, 0, 0, 0};  // optional override (w > 0)
 };
 
@@ -73,6 +74,8 @@ public:
     void mouseClick(float x, float y, bool right);
     void wheel(int dy);
     bool editing() const { return editing_; }
+    bool waitingForBind() const { return waitingBind_; }
+    void captureBind(const std::string& value);
 
     void draw(UIDraw& ui, float time, bool overGame);
     MenuSound sound;
@@ -88,6 +91,7 @@ private:
     Config& cfg_;
     std::vector<std::shared_ptr<MenuPage>> stack_;
     bool editing_ = false;
+    bool waitingBind_ = false;
     std::string editBuf_;
     // layout cache for mouse hit tests
     struct Hit { float y0, y1; int index; float valueX; };

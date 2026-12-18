@@ -44,6 +44,8 @@ private:
     void handleEvent(const SDL_Event& e);
     void handleKey(SDL_Scancode sc, bool down, bool repeat);
     InputSample gatherInput();
+    bool bindingDown(int binding) const;
+    void openGamepad(SDL_JoystickID id);
     void updateMouseCapture();
 
     // sessions
@@ -84,6 +86,7 @@ private:
 
     SDL_Window* window_ = nullptr;
     SDL_GLContext gl_ = nullptr;
+    SDL_Gamepad* gamepad_ = nullptr;
     int winW_ = 1280, winH_ = 720;
     bool running_ = true;
     bool focused_ = true;
@@ -114,15 +117,18 @@ private:
 
     // input / view
     float yaw_ = 0, pitch_ = 0;
+    float appliedAimRecoil_ = 0;
     int wishWeapon_ = 0;
+    int wheelPulse_ = 0;
     bool chatting_ = false;
     std::string chatBuf_;
     bool showScores_ = false;
     bool menuOpen_ = false;
-    SDL_Scancode binds_[16] = {};
+    int binds_[24] = {};
 
     // timing / stats
     double time_ = 0;
+    float frameDt_ = 1.0f / 60.0f;
     double fpsTimer_ = 0;
     int fpsFrames_ = 0;
     float fps_ = 0, frameMs_ = 0;
@@ -131,8 +137,10 @@ private:
 
     // automation (testing / screenshots)
     double autoShotAt_ = -1, autoQuitAt_ = -1;
+    double debugMuzzleAt_ = -1;
     std::string autoShotPath_;
     bool autoShotDone_ = false;
+    bool debugMuzzleDone_ = false;
 };
 
 }  // namespace da

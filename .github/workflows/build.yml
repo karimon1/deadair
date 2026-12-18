@@ -44,7 +44,7 @@ jobs:
 
       - name: Package
         run: |
-          PKG=DEADAIR-windows-x64
+          PKG=SLOPARENA-windows-x64
           mkdir -p "$PKG"
           cp build/deadair.exe build/deadair_server.exe "$PKG/"
           cp -r shaders maps assets config "$PKG/"
@@ -59,7 +59,7 @@ jobs:
 
       - name: Smoke-test the packaged server
         run: |
-          cd DEADAIR-windows-x64
+          cd SLOPARENA-windows-x64
           ./deadair_server.exe --sv_port=27990 --sv_bots=1 > ../server.log 2>&1 &
           sleep 8
           kill $! || true
@@ -68,8 +68,8 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: DEADAIR-windows-x64
-          path: DEADAIR-windows-x64.zip
+          name: SLOPARENA-windows-x64
+          path: SLOPARENA-windows-x64.zip
 
       - name: Publish release (tags only)
         if: startsWith(github.ref, 'refs/tags/v')
@@ -78,8 +78,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || \
-            gh release create "$GITHUB_REF_NAME" --title "DEAD AIR $GITHUB_REF_NAME" --notes-file packaging/RELEASE_NOTES.md
-          gh release upload "$GITHUB_REF_NAME" DEADAIR-windows-x64.zip --clobber
+            gh release create "$GITHUB_REF_NAME" --title "SLOPARENA $GITHUB_REF_NAME" --notes-file packaging/RELEASE_NOTES.md
+          gh release upload "$GITHUB_REF_NAME" SLOPARENA-windows-x64.zip --clobber
 
   linux:
     name: Linux (server + tests)

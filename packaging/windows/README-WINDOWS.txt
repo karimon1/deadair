@@ -1,4 +1,4 @@
-DEAD AIR - Windows build
+SLOPARENA - Windows build
 ========================
 
 PLAY
@@ -24,4 +24,4 @@ CONTROLS
 FILES
   Settings, screenshots and logs: %APPDATA%\deadair
 
-Source code: https://github.com/karimon1/deadair
+Source code: https://github.com/karimon1/sloparena

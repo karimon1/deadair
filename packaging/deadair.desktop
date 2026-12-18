@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
-Name=DEAD AIR
+Name=SlopArena
 GenericName=Arena Shooter
-Comment=A continuous broadcast from Sublevel 9: fast multiplayer arena combat
+Comment=Fast multiplayer arena combat
 Exec=deadair
 Icon=deadair
 Terminal=false

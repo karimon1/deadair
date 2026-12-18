@@ -97,11 +97,11 @@ void drawHud(UIDraw& ui, const HudData& d, float t) {
     // ---- kill feed ("transmission log"), right
     if (d.killFeed) {
         float y = 110 * s;
-        static const char* wnames[] = {"NOISE", "MORTAR", "RIFLE"};
+        static const char* wnames[] = {"NOISE", "MORTAR", "RIFLE", "STATIC", "SHORT"};
         for (const KillFeedEntry& k : *d.killFeed) {
             float a = std::clamp(5.0f - k.age, 0.0f, 1.0f);
             std::string txt = k.killer.empty() ? (k.victim + "  ::  SIGNAL TERMINATED")
-                                               : (k.killer + "  >>[" + wnames[std::clamp(k.weapon, 0, 2)] + "]>>  " + k.victim);
+                                               : (k.killer + "  >>[" + wnames[std::clamp(k.weapon, 0, WP_COUNT - 1)] + "]>>  " + k.victim);
             float tw = ui.textWidth(txt, 13 * s);
             ui.rect(W - tw - 24 * s, y - 2 * s, tw + 12 * s, 18 * s, alpha(k.involvesMe ? Vec4{0.3f, 0.05f, 0.05f, 0.7f} : kPanel, a));
             ui.text(W - 18 * s, y, txt, 13 * s, alpha(k.involvesMe ? kAmber : kWhite, a), TXT_RIGHT);
@@ -170,19 +170,24 @@ void drawHud(UIDraw& ui, const HudData& d, float t) {
 
         // ---- armament, bottom right
         float rx = W - 16 * s;
-        ui.rect(W - 290 * s, by - 6 * s, 280 * s, 100 * s, kPanel);
+        int ownedCount = 0;
+        for (int w = 0; w < WP_COUNT; ++w) if (d.weaponMask & (1 << w)) ++ownedCount;
+        ui.rect(W - 290 * s, by - 6 * s, 280 * s, (74 + ownedCount * 20) * s, kPanel);
         const WeaponDef& wd = weaponDef(d.weapon);
         ui.text(rx, by, wd.name, 13 * s, kAmber, TXT_RIGHT);
         ui.text(rx, by + 12 * s, std::to_string(d.ammo[d.weapon]), 50 * s, d.ammo[d.weapon] == 0 ? kRed : kWhite,
                 TXT_RIGHT | TXT_CHROMA | TXT_ITALIC);
         float sx = W - 280 * s;
+        int row = 0;
         for (int w = 0; w < WP_COUNT; ++w) {
             bool has = d.weaponMask & (1 << w);
-            Vec4 c = w == d.weapon ? kGreen : (has ? kDim : Vec4{0.3f, 0.3f, 0.3f, 0.5f});
+            if (!has) continue;
+            Vec4 c = w == d.weapon ? kGreen : kDim;
             char buf[32];
-            snprintf(buf, sizeof(buf), "%d %s %d", w + 1, weaponDef(w).shortName, has ? d.ammo[w] : 0);
-            ui.text(sx, by + 18 * s + w * 22 * s, buf, 13 * s, c);
-            if (w == d.weapon) ui.rect(sx - 8 * s, by + 22 * s + w * 22 * s, 4 * s, 10 * s, kGreen);
+            snprintf(buf, sizeof(buf), "%d %s %d", w + 1, weaponDef(w).shortName, d.ammo[w]);
+            ui.text(sx, by + 18 * s + row * 20 * s, buf, 13 * s, c);
+            if (w == d.weapon) ui.rect(sx - 8 * s, by + 22 * s + row * 20 * s, 4 * s, 10 * s, kGreen);
+            ++row;
         }
     }
 

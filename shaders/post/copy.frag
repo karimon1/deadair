@@ -1,5 +1,5 @@
 #version 330 core
-// DEAD AIR - final pass when the CRT stage is disabled: plain copy to the window.
+// DEAD AIR - final presentation pass: copy the processed image to the window.
 in vec2 vUV;
 uniform sampler2D uSrc;
 out vec4 fragColor;

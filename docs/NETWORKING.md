@@ -1,6 +1,6 @@
 # Networking
 
-DEAD AIR uses a dedicated, server-authoritative client/server model over UDP via ENet. Single
+SLOPARENA uses a dedicated, server-authoritative client/server model over UDP via ENet. Single
 player uses the same model: the client starts an in-process `Server` bound to `127.0.0.1` and
 connects to it like any other.
 
@@ -96,6 +96,8 @@ Projectiles are not rewound: they spawn at the current server time.
   the weapon must be owned, and the refire timer is server-side.
 * **Hello rules.** Messages before `C_Hello`, or a duplicate hello, are strikes. A protocol
   version mismatch is rejected with a reason.
+  Protocol version 4 adds two weapon slots to snapshot ammo; version 3 clients and servers are
+  incompatible and must update together.
 * **Text sanitizing.** Names and chat are stripped to printable ASCII and length-limited.
   Duplicate names get a suffix.
 

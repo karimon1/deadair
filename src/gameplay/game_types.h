@@ -7,7 +7,7 @@ namespace da {
 
 constexpr int kMaxPlayers = 16;
 constexpr int kMaxNameLen = 16;
-constexpr uint16_t kProtocolVersion = 3;
+constexpr uint16_t kProtocolVersion = 4;
 constexpr uint16_t kDefaultPort = 27960;
 
 // ---------------------------------------------------------------- weapons
@@ -15,6 +15,8 @@ enum Weapon : uint8_t {
     WP_NOISE = 0,     // "NOISE CARBINE": rapid hitscan, starting weapon
     WP_LAUNCHER = 1,  // "SIGNAL MORTAR": splash projectile, enables mortar-jumps
     WP_RIFLE = 2,     // "BROADCAST RIFLE": instant beam, long refire
+    WP_STATIC_RIFLE = 3, // AK-derived full-size automatic rifle
+    WP_CUTTER = 4,       // compact AK-derived carbine
     WP_COUNT
 };
 
@@ -35,6 +37,8 @@ inline const WeaponDef& weaponDef(int w) {
         {"NOISE CARBINE", "NOISE", 100, 8, 200, 100, 50, 0.022f, 4096.0f},
         {"SIGNAL MORTAR", "MORTAR", 800, 100, 30, 0, 10, 0.0f, 0.0f},
         {"BROADCAST RIFLE", "RIFLE", 1300, 80, 20, 0, 6, 0.0f, 8192.0f},
+        {"STATIC RIFLE", "STATIC", 100, 15, 180, 0, 45, 0.014f, 4096.0f},
+        {"SHORTWAVE CARBINE", "SHORT", 75, 10, 240, 0, 60, 0.026f, 3072.0f},
     };
     return defs[w < 0 || w >= WP_COUNT ? 0 : w];
 }
@@ -56,6 +60,10 @@ enum ItemType : uint8_t {
     IT_AMMO_LAUNCHER,
     IT_AMMO_RIFLE,
     IT_AMMO_NOISE,
+    IT_STATIC_RIFLE,
+    IT_SHORTWAVE_CARBINE,
+    IT_AMMO_STATIC,
+    IT_AMMO_SHORTWAVE,
     IT_COUNT
 };
 
@@ -72,6 +80,8 @@ inline const ItemDef& itemDef(int t) {
         {"launcher", "SIGNAL MORTAR", 5000},  {"rifle", "BROADCAST RIFLE", 5000},
         {"ammo_launcher", "MORTAR SHELLS", 15000}, {"ammo_rifle", "RIFLE CELLS", 15000},
         {"ammo_noise", "NOISE MAG", 15000},
+        {"static_rifle", "STATIC RIFLE", 5000}, {"shortwave_carbine", "SHORTWAVE CARBINE", 5000},
+        {"ammo_static", "STATIC ROUNDS", 15000}, {"ammo_shortwave", "SHORTWAVE ROUNDS", 15000},
     };
     return defs[t < 0 || t >= IT_COUNT ? 0 : t];
 }

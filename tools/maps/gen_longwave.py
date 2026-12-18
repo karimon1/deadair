@@ -291,6 +291,8 @@ items = [
     # tunnel
     ("health", -1100, 0, 1184), ("health", 900, 0, 1184), ("shard", -300, 0, 1184), ("shard", 100, 0, 1184),
     ("shard", 300, 0, 1184), ("ammo_noise", 1400, 0, 1184),
+    ("static_rifle", -2100, 0, 180), ("shortwave_carbine", 1780, 96, 0),
+    ("ammo_static", -1650, 0, 0), ("ammo_shortwave", 900, 0, 1000),
 ]
 assert len(items) <= 64
 for (t, x, y, z) in items:

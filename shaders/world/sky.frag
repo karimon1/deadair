@@ -1,6 +1,6 @@
 #version 330 core
 // DEAD AIR - procedural sky: a jaundiced gradient, smeared cloud bands and an enormous pale
-// disc that is probably the sun. Broadcast scanlines are baked into the sky itself.
+// disc that is probably the sun.
 #include "common/noise.glsl"
 
 in vec3 vWorld;
@@ -29,7 +29,5 @@ void main() {
     col = mix(col, vec3(1.0, 0.98, 0.85), disc * (0.85 + 0.15 * sin(uTime * 3.0)));
     col += vec3(0.25, 0.3, 0.1) * rings * 0.35;
 
-    // scanlines in screen space
-    col *= 0.88 + 0.12 * step(0.5, fract(gl_FragCoord.y * 0.5));
     fragColor = vec4(col, 1.0);
 }

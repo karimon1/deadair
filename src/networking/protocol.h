@@ -97,7 +97,7 @@ struct SnapshotMsg {
     int16_t health = 0, armor = 0;
     uint8_t weapon = 0;
     uint8_t weaponMask = 0;
-    uint16_t ammo[WP_COUNT] = {0, 0, 0};
+    uint16_t ammo[WP_COUNT] = {};
     uint8_t selfAlive = 0;
     uint8_t selfSpawnCount = 0;
     uint16_t respawnMs = 0;

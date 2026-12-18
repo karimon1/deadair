@@ -19,9 +19,12 @@ void buildWeapon(int w, MeshBuilder& m) {
             m.box({-11, -1, -1.8f}, {-6, 2.5f, 1.8f});  // stock
             m.setColor({0.3f, 1.0f, 0.4f}, 0.5f);       // little status display
             m.box({0, 3, -1.2f}, {4, 4, 1.2f});
-            m.setColor({0.1f, 0.1f, 0.1f});
-            m.setTransform(Mat4::translate({4, 3, 1}) * Mat4::rotateX(-20) * Mat4::rotateZ(-30));
-            m.box({0, 0, -0.3f}, {0.6f, 12, 0.3f});  // antenna
+            // Compact, original reflex sight; glowing dot sits on the aim line.
+            m.setColor({0.09f, 0.09f, 0.08f});
+            m.box({2, 4.1f, -1.4f}, {7, 4.8f, 1.4f});
+            m.cylinderX({5.5f, 5.0f, 0}, 1.1f, 2.4f, 8);
+            m.setColor({1.0f, 0.12f, 0.08f}, 0.5f);
+            m.sphere({7.7f, 5.0f, 0}, 0.45f, 6, 5);
             break;
         case WP_LAUNCHER:
             m.setColor({0.55f, 0.45f, 0.15f});
@@ -32,7 +35,31 @@ void buildWeapon(int w, MeshBuilder& m) {
             m.setColor({1.0f, 0.4f, 0.1f}, 0.5f);
             m.cylinderX({4, 1, 0}, 4.3f, 1.2f, 8);       // glowing band
             break;
-        default:  // rifle
+        case WP_STATIC_RIFLE:
+        case WP_CUTTER: {
+            const bool shorty = w == WP_CUTTER;
+            const float stockEnd = shorty ? -12.0f : -19.0f;
+            m.setColor({0.19f, 0.2f, 0.19f});
+            m.box({-5, -1.5f, -2.0f}, {12, 3.0f, 2.0f}); // stamped receiver
+            m.box({7, 0.5f, -1.1f}, {shorty ? 24.0f : 30.0f, 1.4f, 1.1f}); // barrel
+            m.cylinderX({shorty ? 24.0f : 30.0f, 0.5f, 0}, 1.6f, 2.0f, 8); // canted brake
+            m.box({-1, 2.5f, -1.3f}, {12, 4.0f, 1.3f}); // gas tube
+            m.setColor({0.39f, 0.24f, 0.12f});
+            m.box({-14, -1.2f, -2.1f}, {stockEnd, 2.0f, 2.1f}); // wood stock
+            m.box({2, -2.5f, -2.0f}, {10, -0.8f, 2.0f}); // wood handguard
+            m.setColor({0.17f, 0.17f, 0.16f});
+            m.box({-1.0f, -8.0f, -1.5f}, {2.0f, -2.0f, 1.5f}); // grip
+            // Curved magazine assembled from descending stamped segments.
+            for (int i = 0; i < 5; ++i) {
+                float x = 2.0f + i * 0.55f;
+                float y = -3.0f - i * 1.7f;
+                m.box({x, y - 1.8f, -1.4f}, {x + 3.2f, y, 1.4f});
+            }
+            m.box({-2.0f, 3.7f, -0.35f}, {0.2f, 7.0f, 0.35f}); // high front sight
+            m.box({-10, 3.0f, -0.5f}, {-9, 5.0f, 0.5f}); // rear sight
+            break;
+        }
+        default:  // broadcast rifle
             m.setColor({0.2f, 0.22f, 0.26f});
             m.box({-12, -2, -1.6f}, {6, 2.5f, 1.6f});
             m.cylinderX({6, 0.5f, 0}, 1.0f, 22, 6);
@@ -56,6 +83,8 @@ ModelId ModelLibrary::itemModel(int item) {
         case IT_SHARD: return MDL_ITEM_SHARD;
         case IT_LAUNCHER: return MDL_WEAPON_MORTAR;
         case IT_RIFLE: return MDL_WEAPON_RIFLE;
+        case IT_STATIC_RIFLE: return MDL_WEAPON_STATIC;
+        case IT_SHORTWAVE_CARBINE: return MDL_WEAPON_SHORTWAVE;
         default: return MDL_ITEM_AMMO;
     }
 }
@@ -108,6 +137,20 @@ void ModelLibrary::build() {
         buildWeapon(w, m);
         models_[MDL_WEAPON_NOISE + w].upload(m);
     }
+    m = MeshBuilder{};
+    m.setColor({1.0f, 0.55f, 0.12f}, 0.5f);
+    m.tri({0, 0, 0}, {8, 3.8f, 0}, {14, 0, 0});
+    m.tri({0, 0, 0}, {7, -3.0f, 1.2f}, {13, 0, 0});
+    m.setColor({1.0f, 0.9f, 0.45f}, 0.5f);
+    m.tri({0, 0, 0}, {7, 0.8f, 2.0f}, {11, 0, 0});
+    m.tri({0, 0, 0}, {6, -0.7f, -1.8f}, {11, 0, 0});
+    models_[MDL_MUZZLE_FLASH].upload(m);
+    m = MeshBuilder{};
+    m.setColor({0.11f, 0.12f, 0.12f});
+    m.box({-2, -0.6f, -1.2f}, {2.5f, 0.6f, 1.2f});
+    m.setColor({0.3f, 0.31f, 0.29f});
+    m.box({1.5f, -0.2f, -1.6f}, {4.5f, 0.2f, -1.2f});
+    models_[MDL_WEAPON_BOLT].upload(m);
 
     // ---- items (centered on origin, bob/rotation applied at render time)
     m = MeshBuilder{};

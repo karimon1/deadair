@@ -153,6 +153,26 @@ TEST(item_pickup_and_respawn) {
     CHECK(w.items()[0].available);
 }
 
+TEST(automatic_weapon_items_unlock_and_refill) {
+    std::string err;
+    auto m = parseMap("box -2048 -32 -2048 2048 0 2048 concrete\nspawn 0 1 0 0\n"
+                      "item static_rifle 0 0 300\nitem ammo_shortwave 0 0 500\n", err);
+    CHECK(m != nullptr);
+    if (!m) return;
+    GameWorld w(m, 70);
+    int a = w.addPlayer("A", false);
+    auto& p = w.players()[a];
+    p.pm.origin = {0, 0, 300};
+    UserCmd cmd;
+    w.runPlayerCmd(a, cmd);
+    CHECK(p.hasWeapon[WP_STATIC_RIFLE]);
+    CHECK(p.ammo[WP_STATIC_RIFLE] == weaponDef(WP_STATIC_RIFLE).pickupAmmo);
+    p.hasWeapon[WP_CUTTER] = true;
+    p.pm.origin = {0, 0, 500};
+    w.runPlayerCmd(a, cmd);
+    CHECK(p.ammo[WP_CUTTER] == weaponDef(WP_CUTTER).pickupAmmo);
+}
+
 TEST(bots_play_a_match) {
     auto m = arena();
     if (!m) return;

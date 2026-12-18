@@ -349,6 +349,10 @@ item shard -300 0 1184
 item shard 100 0 1184
 item shard 300 0 1184
 item ammo_noise 1400 0 1184
+item static_rifle -2100 0 180
+item shortwave_carbine 1780 96 0
+item ammo_static -1650 0 0
+item ammo_shortwave 900 0 1000
 
 # ------------------------------------------------ props (model x y z yaw scale)
 prop crt -2336 40 0 90 1

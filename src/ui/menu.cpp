@@ -21,6 +21,7 @@ const Vec4 kDim{0.55f, 0.6f, 0.55f, 1.0f};
 
 void Menu::push(std::shared_ptr<MenuPage> p) {
     editing_ = false;
+    waitingBind_ = false;
     stack_.push_back(std::move(p));
     MenuPage* t = top();
     if (t->refresh) t->refresh(*t);
@@ -30,6 +31,7 @@ void Menu::push(std::shared_ptr<MenuPage> p) {
 
 void Menu::pop() {
     editing_ = false;
+    waitingBind_ = false;
     if (!stack_.empty()) stack_.pop_back();
 }
 
@@ -46,12 +48,12 @@ void Menu::moveSel(int dir) {
 }
 
 void Menu::keyUp() {
-    if (editing_) return;
+    if (editing_ || waitingBind_) return;
     moveSel(-1);
     if (sound.move) sound.move();
 }
 void Menu::keyDown() {
-    if (editing_) return;
+    if (editing_ || waitingBind_) return;
     moveSel(1);
     if (sound.move) sound.move();
 }
@@ -90,11 +92,11 @@ void Menu::adjust(MenuItem& it, int dir) {
 }
 
 void Menu::keyLeft() {
-    if (editing_ || !top() || top()->items.empty()) return;
+    if (editing_ || waitingBind_ || !top() || top()->items.empty()) return;
     adjust(top()->items[(size_t)top()->selected], -1);
 }
 void Menu::keyRight() {
-    if (editing_ || !top() || top()->items.empty()) return;
+    if (editing_ || waitingBind_ || !top() || top()->items.empty()) return;
     adjust(top()->items[(size_t)top()->selected], 1);
 }
 
@@ -109,6 +111,7 @@ void Menu::keyEnter() {
         if (sound.select) sound.select();
         return;
     }
+    if (waitingBind_) return;
     switch (it.kind) {
         case MenuItemKind::Action:
             if (sound.select) sound.select();
@@ -117,6 +120,10 @@ void Menu::keyEnter() {
         case MenuItemKind::Text:
             editing_ = true;
             editBuf_ = cfg_.getString(it.cvar);
+            if (sound.select) sound.select();
+            return;
+        case MenuItemKind::Bind:
+            waitingBind_ = true;
             if (sound.select) sound.select();
             return;
         case MenuItemKind::Toggle:
@@ -128,6 +135,11 @@ void Menu::keyEnter() {
 }
 
 void Menu::keyBack() {
+    if (waitingBind_) {
+        waitingBind_ = false;
+        if (sound.back) sound.back();
+        return;
+    }
     if (editing_) {
         editing_ = false;
         if (sound.back) sound.back();
@@ -142,6 +154,18 @@ void Menu::keyBack() {
 
 void Menu::keyBackspace() {
     if (editing_ && !editBuf_.empty()) editBuf_.pop_back();
+    else if (top() && !top()->items.empty() && top()->items[(size_t)top()->selected].kind == MenuItemKind::Bind) {
+        MenuItem& it = top()->items[(size_t)top()->selected];
+        cfg_.set(it.cvar, ""); changed(it);
+    }
+}
+
+void Menu::captureBind(const std::string& value) {
+    if (!waitingBind_ || !top() || top()->items.empty()) return;
+    MenuItem& it = top()->items[(size_t)top()->selected];
+    if (it.kind != MenuItemKind::Bind) { waitingBind_ = false; return; }
+    cfg_.set(it.cvar, value); changed(it); waitingBind_ = false;
+    if (sound.select) sound.select();
 }
 
 void Menu::textInput(const std::string& s) {
@@ -155,7 +179,7 @@ void Menu::textInput(const std::string& s) {
 }
 
 void Menu::mouseMove(float x, float y) {
-    if (editing_ || !top()) return;
+    if (editing_ || waitingBind_ || !top()) return;
     for (const Hit& h : hits_)
         if (y >= h.y0 && y < h.y1 && x >= listX0_ && x <= listX1_ && top()->selected != h.index) {
             top()->selected = h.index;
@@ -188,6 +212,7 @@ void Menu::wheel(int dy) {
 }
 
 std::string Menu::valueText(const MenuItem& it) const {
+    if (it.dynamicValue) return it.dynamicValue();
     char buf[64];
     switch (it.kind) {
         case MenuItemKind::Toggle: return cfg_.getBool(it.cvar) ? "[ON ]" : "[OFF]";
@@ -206,6 +231,7 @@ std::string Menu::valueText(const MenuItem& it) const {
             return "< " + cur + " >";
         }
         case MenuItemKind::Text: return cfg_.getString(it.cvar);
+        case MenuItemKind::Bind: return cfg_.getString(it.cvar).empty() ? "[ UNBOUND ]" : "[ " + cfg_.getString(it.cvar) + " ]";
         default: return "";
     }
 }
@@ -220,39 +246,29 @@ void Menu::draw(UIDraw& ui, float t, bool overGame) {
     }
     float W = (float)ui.width(), H = (float)ui.height();
     float s = std::clamp(H / 720.0f, 0.75f, 2.2f);
-    float px = 18 * s;  // body text size
+    float px = 18 * s;
     float lh = 26 * s;
 
     // panel
-    float pw = std::min(W - 40 * s, 900 * s);
-    float x0 = (W - pw) / 2, y0 = 40 * s;
-    float ph = H - 80 * s;
-    ui.rect(x0, y0, pw, ph, overGame ? Vec4{0, 0, 0, 0.8f} : kBg);
-
-    // teletext header row
-    char hdr[128];
-    int clock = (int)t;
-    snprintf(hdr, sizeof(hdr), "%s  DEAD AIR TELETEXT  %02d:%02d:%02d", p->pageNumber.empty() ? "P100" : p->pageNumber.c_str(),
-             (12 + clock / 3600) % 24, (clock / 60) % 60, clock % 60);
-    ui.text(x0 + 12 * s, y0 + 8 * s, hdr, 14 * s, kWhite);
-    // title bar: double height block letters on a colored band
-    ui.rect(x0, y0 + 30 * s, pw, 62 * s, {0.0f, 0.0f, 0.55f, 1.0f});
-    ui.rect(x0, y0 + 30 * s, 10 * s, 62 * s, kRed);
-    ui.text(x0 + 26 * s, y0 + 34 * s, p->title, 50 * s, kYellow, TXT_CHROMA, 1.05f);
-    float y = y0 + 100 * s;
+    float pw = std::min(W - 64 * s, 920 * s);
+    float x0 = (W - pw) / 2, y0 = std::max(30.0f * s, (H - std::min(H - 60 * s, 620 * s)) / 2);
+    float contentHeight = (float)p->items.size() * lh + 145 * s;
+    float ph = std::min(H - 60 * s, std::min(620 * s, std::max(260 * s, contentHeight)));
+    y0 = (H - ph) * 0.5f;
+    ui.rect(x0, y0, pw, ph, {0.78f, 0.80f, 0.82f, 1});
+    ui.rectOutline(x0, y0, pw, ph, 2 * s, {0.92f, 0.94f, 0.96f, 1});
+    ui.rect(x0 + 2 * s, y0 + 2 * s, pw - 4 * s, 30 * s, {0.05f, 0.20f, 0.48f, 1});
+    const std::string windowTitle = p->title == "SLOPARENA" ? "MAIN MENU" : p->title;
+    ui.text(x0 + 12 * s, y0 + 7 * s, "SLOPARENA  -  " + windowTitle, 15 * s, kWhite);
+    ui.text(x0 + pw - 30 * s, y0 + 7 * s, "_  X", 15 * s, kWhite, TXT_RIGHT);
+    float y = y0 + 46 * s;
     if (!p->subtitle.empty()) {
-        ui.text(x0 + 26 * s, y, p->subtitle, 14 * s, kCyan);
-        y += 24 * s;
+        ui.text(x0 + 22 * s, y, p->subtitle, 13 * s, {0.12f, 0.16f, 0.20f, 1});
+        y += 25 * s;
     }
-    // separator of colored blocks
-    for (int i = 0; i < 36; ++i) {
-        static const Vec4 cols[] = {kRed, kGreen, kYellow, {0.2f, 0.3f, 1.0f, 1}, kMagenta, kCyan, kWhite};
-        ui.rect(x0 + 26 * s + i * (pw - 52 * s) / 36, y, (pw - 52 * s) / 36 - 2 * s, 4 * s, cols[(i + (int)(t * 2)) % 7]);
-    }
-    y += 16 * s;
 
     // items (scrolling)
-    float listTop = y, listBottom = y0 + ph - 70 * s;
+    float listTop = y, listBottom = y0 + ph - 64 * s;
     int visible = std::max(1, (int)((listBottom - listTop) / lh));
     if (p->selected < p->scroll) p->scroll = p->selected;
     if (p->selected >= p->scroll + visible) p->scroll = p->selected - visible + 1;
@@ -270,38 +286,35 @@ void Menu::draw(UIDraw& ui, float t, bool overGame) {
             continue;
         }
         if (it.kind == MenuItemKind::Label) {
-            ui.text(x0 + 26 * s, y + 4 * s, label, 14 * s, it.color.w > 0 ? it.color : kDim);
+            ui.text(x0 + 22 * s, y + 4 * s, label, 14 * s, it.color.w > 0 ? it.color : Vec4{0.25f, 0.29f, 0.33f, 1});
             y += lh * 0.8f;
             continue;
         }
         hits_.push_back({y, y + lh, i, valueX + 100 * s});
         if (sel) {
-            float flick = 0.75f + 0.25f * std::sin(t * 9.0f);
-            ui.rect(x0 + 18 * s, y, pw - 36 * s, lh - 2 * s, {0.85f * flick, 0.85f * flick, 0.1f, 1.0f});
+            ui.rect(x0 + 10 * s, y, pw - 20 * s, lh - 2 * s, {0.10f, 0.34f, 0.68f, 1.0f});
         }
-        Vec4 c = sel ? Vec4{0, 0, 0, 1} : (it.color.w > 0 ? it.color : kWhite);
-        ui.text(x0 + 30 * s, y + 3 * s, (sel ? "> " : "  ") + label, px, c);
+        Vec4 c = sel ? kWhite : (it.color.w > 0 ? it.color : Vec4{0.08f, 0.11f, 0.14f, 1});
+        ui.text(x0 + 22 * s, y + 3 * s, label, px, c);
         std::string val;
-        if (editing_ && sel) val = editBuf_ + (std::fmod(t, 0.8f) < 0.4f ? "_" : " ");
+        if (waitingBind_ && sel) val = std::fmod(t, 0.8f) < 0.4f ? "PRESS A KEY..." : "               ";
+        else if (editing_ && sel) val = editBuf_ + (std::fmod(t, 0.8f) < 0.4f ? "_" : " ");
         else val = valueText(it);
-        if (!val.empty()) ui.text(valueX, y + 3 * s, val, px, sel ? Vec4{0, 0, 0.4f, 1} : kCyan);
+        if (!val.empty()) ui.text(valueX, y + 3 * s, val, px, sel ? kWhite : Vec4{0.12f, 0.19f, 0.26f, 1});
         y += lh;
     }
     if (p->scroll > 0) ui.text(x0 + pw - 40 * s, listTop - 2 * s, "^", px, kYellow);
     if (p->scroll + visible < (int)p->items.size()) ui.text(x0 + pw - 40 * s, listBottom - lh * 0.6f, "v", px, kYellow);
 
     // help line for selected item
-    float fy = y0 + ph - 62 * s;
+    float fy = y0 + ph - 54 * s;
     if (!p->items.empty() && !p->items[(size_t)p->selected].help.empty())
-        ui.text(x0 + 26 * s, fy, p->items[(size_t)p->selected].help, 13 * s, kGreen);
+        ui.text(x0 + 22 * s, fy, p->items[(size_t)p->selected].help, 13 * s, {0.12f, 0.18f, 0.22f, 1});
     if (!statusLine.empty() && statusAge < 8.0f)
-        ui.text(x0 + 26 * s, fy + 18 * s, statusLine, 14 * s, std::fmod(t, 0.6f) < 0.4f ? kRed : kYellow);
-    // fastext bar
-    float fb = y0 + ph - 26 * s;
-    float qw = (pw - 24 * s) / 4;
-    const char* fast[] = {"ENTER SELECT", "</> ADJUST", "ESC BACK", p->footer.empty() ? "DO NOT ADJUST YOUR SET" : p->footer.c_str()};
-    const Vec4 fcol[] = {kRed, kGreen, kYellow, kCyan};
-    for (int i = 0; i < 4; ++i) ui.text(x0 + 12 * s + i * qw, fb, fast[i], 13 * s, fcol[i]);
+        ui.text(x0 + 22 * s, fy + 17 * s, statusLine, 13 * s, {0.7f, 0.08f, 0.06f, 1});
+    ui.rect(x0 + 2 * s, y0 + ph - 27 * s, pw - 4 * s, 25 * s, {0.68f, 0.71f, 0.73f, 1});
+    std::string footer = p->footer.empty() ? "ENTER: SELECT      ARROWS: NAVIGATE      ESC: BACK" : p->footer;
+    ui.text(x0 + 12 * s, y0 + ph - 22 * s, footer, 12 * s, {0.15f, 0.18f, 0.21f, 1});
 }
 
 }  // namespace da
