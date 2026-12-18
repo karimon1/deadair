@@ -1,0 +1,96 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write   # needed to publish releases on tags
+
+jobs:
+  windows:
+    name: Windows x64 (MSYS2 UCRT64)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            zip
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-sdl3
+            mingw-w64-ucrt-x86_64-openal
+
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build
+
+      - name: Unit and network tests
+        run: DEADAIR_DATA="$(cygpath -w "$PWD")" ./build/deadair_tests.exe
+
+      - name: Package
+        run: |
+          PKG=DEADAIR-windows-x64
+          mkdir -p "$PKG"
+          cp build/deadair.exe build/deadair_server.exe "$PKG/"
+          cp -r shaders maps assets config "$PKG/"
+          cp packaging/windows/README-WINDOWS.txt packaging/windows/run_server.bat "$PKG/"
+          cp third_party/enet/LICENSE "$PKG/LICENSE-ENet.txt"
+          # bundle every DLL the executables load from the MSYS2 environment
+          for exe in "$PKG"/*.exe; do
+            ldd "$exe" | awk '{print $3}' | grep -i '^/ucrt64/' || true
+          done | sort -u | xargs -r -I{} cp {} "$PKG/"
+          ls -la "$PKG"
+          zip -qr "$PKG.zip" "$PKG"
+
+      - name: Smoke-test the packaged server
+        run: |
+          cd DEADAIR-windows-x64
+          ./deadair_server.exe --sv_port=27990 --sv_bots=1 > ../server.log 2>&1 &
+          sleep 8
+          kill $! || true
+          cat ../server.log
+          grep -q "listening on UDP 27990" ../server.log
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DEADAIR-windows-x64
+          path: DEADAIR-windows-x64.zip
+
+      - name: Publish release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || \
+            gh release create "$GITHUB_REF_NAME" --title "DEAD AIR $GITHUB_REF_NAME" --notes-file packaging/RELEASE_NOTES.md
+          gh release upload "$GITHUB_REF_NAME" DEADAIR-windows-x64.zip --clobber
+
+  linux:
+    name: Linux (server + tests)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tools
+        run: sudo apt-get update && sudo apt-get install -y cmake glslang-tools
+      - name: Build (dedicated server, tools, tests)
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DDEADAIR_BUILD_CLIENT=OFF
+          cmake --build build -j"$(nproc)"
+      - name: Test
+        run: ctest --test-dir build --output-on-failure

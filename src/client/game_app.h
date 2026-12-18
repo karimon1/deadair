@@ -4,7 +4,6 @@
 #pragma once
 
 #include <SDL3/SDL.h>
-#include <sys/types.h>
 
 #include <memory>
 #include <string>
@@ -19,6 +18,7 @@
 #include "ui/hud.h"
 #include "ui/menu.h"
 #include "ui/ui_draw.h"
+#include "utilities/process.h"
 
 namespace da {
 
@@ -102,7 +102,7 @@ private:
     AppState state_ = AppState::Boot;
     SessionKind kind_ = SessionKind::None;
     std::unique_ptr<Server> localServer_;
-    pid_t hostPid_ = -1;
+    ChildProcess hostProc_;
     uint16_t hostPort_ = 0;
     double hostWait_ = 0;
     bool waitingForHost_ = false;  // hosted server spawned, not answering queries yet

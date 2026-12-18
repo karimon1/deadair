@@ -15,17 +15,27 @@ option(DEADAIR_BUILD_TESTS "Build automated tests" ON)
 find_package(Threads REQUIRED)
 
 # ------------------------------------------------------------------ vendored ENet (MIT)
-add_library(enet STATIC
+set(ENET_SOURCES
   third_party/enet/callbacks.c third_party/enet/compress.c third_party/enet/host.c
   third_party/enet/list.c third_party/enet/packet.c third_party/enet/peer.c
-  third_party/enet/protocol.c third_party/enet/unix.c)
+  third_party/enet/protocol.c)
+if(WIN32)
+  add_library(enet STATIC ${ENET_SOURCES} third_party/enet/win32.c)
+  target_link_libraries(enet PUBLIC ws2_32 winmm)
+else()
+  add_library(enet STATIC ${ENET_SOURCES} third_party/enet/unix.c)
+  target_compile_definitions(enet PRIVATE HAS_SOCKLEN_T=1 HAS_FCNTL=1 HAS_POLL=1 HAS_MSGHDR_FLAGS=1
+    HAS_GETADDRINFO=1 HAS_GETNAMEINFO=1 HAS_INET_PTON=1 HAS_INET_NTOP=1)
+endif()
 target_include_directories(enet PUBLIC third_party/enet/include)
-target_compile_definitions(enet PRIVATE HAS_SOCKLEN_T=1 HAS_FCNTL=1 HAS_POLL=1 HAS_MSGHDR_FLAGS=1
-  HAS_GETADDRINFO=1 HAS_GETNAMEINFO=1 HAS_INET_PTON=1 HAS_INET_NTOP=1)
 set_target_properties(enet PROPERTIES POSITION_INDEPENDENT_CODE ON C_STANDARD 99)
 target_compile_options(enet PRIVATE -w)
 
 set(DA_WARNINGS -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers)
+if(MINGW)
+  # fewer DLLs to ship next to the .exe files
+  add_link_options(-static-libgcc -static-libstdc++)
+endif()
 
 # ------------------------------------------------------------------ shared game logic
 # Everything the dedicated server needs: no SDL, no OpenGL, no audio.
@@ -38,7 +48,7 @@ add_library(deadair_shared STATIC
   src/server/server.cpp
   src/client/client_session.cpp
   src/assets/mesh_builder.cpp src/assets/prop_models.cpp
-  src/utilities/png_write.cpp)
+  src/utilities/png_write.cpp src/utilities/process.cpp)
 target_include_directories(deadair_shared PUBLIC src include)
 target_link_libraries(deadair_shared PUBLIC enet Threads::Threads)
 target_compile_options(deadair_shared PRIVATE ${DA_WARNINGS})
@@ -73,8 +83,11 @@ if(DEADAIR_BUILD_CLIENT)
     src/ui/font.cpp src/ui/ui_draw.cpp src/ui/menu.cpp src/ui/hud.cpp
     src/audio/audio.cpp src/audio/synth.cpp
     src/assets/stb_impl.cpp)
-  target_include_directories(deadair PRIVATE src third_party/stb)
+  target_include_directories(deadair PRIVATE src third_party/stb third_party/khronos)
   target_link_libraries(deadair PRIVATE deadair_shared SDL3::SDL3 OpenGL::GL PkgConfig::OPENAL)
+  if(WIN32)
+    set_target_properties(deadair PROPERTIES WIN32_EXECUTABLE ON)  # no console window
+  endif()
   target_compile_options(deadair PRIVATE ${DA_WARNINGS})
 endif()
 

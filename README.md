@@ -19,6 +19,14 @@ original and procedurally generated in this repository.
 To install a menu entry for your user (no root needed), run
 `packaging/install_desktop_entry.sh`.
 
+### Windows
+
+Download `DEADAIR-windows-x64.zip` from the
+[latest release](https://github.com/karimon1/deadair/releases/latest), extract it and run
+`deadair.exe`. Windows and Linux players can join each other's servers: the network protocol is
+identical. The Windows build is produced by GitHub Actions (MSYS2 / MinGW-w64, see
+`.github/workflows/build.yml`).
+
 Requirements and installation steps for other distributions are in
 [DEVELOPMENT_ENVIRONMENT.md](DEVELOPMENT_ENVIRONMENT.md).
 
@@ -133,7 +141,7 @@ bandwidth, packet loss, snapshot rate and prediction error.
 | `config/` | example client/server configuration |
 | `tests/` | test suite, shader validation, multi-process multiplayer test |
 | `docs/` | [NETWORKING.md](docs/NETWORKING.md), [SHADER_GUIDE.md](docs/SHADER_GUIDE.md), [MAP_FORMAT.md](docs/MAP_FORMAT.md) |
-| `third_party/` | ENet 1.3.18 (MIT) and stb_truetype (public domain), vendored |
+| `third_party/` | ENet 1.3.18 (MIT), stb_truetype (public domain), Khronos GL headers (MIT), vendored |
 
 ## Credits and licenses
 

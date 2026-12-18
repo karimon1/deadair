@@ -6,8 +6,17 @@
 #include <string>
 #include <thread>
 
-#include <poll.h>
+#include <deque>
+#include <iostream>
+#include <mutex>
+
+#ifdef _WIN32
+#include <io.h>
+#define DA_ISATTY_STDIN() _isatty(_fileno(stdin))
+#else
 #include <unistd.h>
+#define DA_ISATTY_STDIN() isatty(STDIN_FILENO)
+#endif
 
 #include "core/config.h"
 #include "deadair/version.h"
@@ -20,6 +29,19 @@ using namespace da;
 namespace {
 std::atomic<bool> g_quit{false};
 void onSignal(int) { g_quit = true; }
+
+// Console input is read on its own thread (portable; works on terminals, pipes and Windows
+// consoles). Lines are handed to the main loop, which owns the server.
+std::mutex g_lineMutex;
+std::deque<std::string> g_lines;
+void consoleReader() {
+    std::string line;
+    while (!g_quit && std::getline(std::cin, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        std::lock_guard<std::mutex> lock(g_lineMutex);
+        if (g_lines.size() < 64) g_lines.push_back(line.substr(0, 200));
+    }
+}
 
 void printHelp() {
     printf(
@@ -77,12 +99,14 @@ int main(int argc, char** argv) {
     }
     signal(SIGINT, onSignal);
     signal(SIGTERM, onSignal);
+#ifdef SIGPIPE
     signal(SIGPIPE, SIG_IGN);
+#endif
 
-    bool interactive = isatty(STDIN_FILENO) || cfg.getBool("console");
+    bool interactive = DA_ISATTY_STDIN() || cfg.getBool("console");
+    if (interactive) std::thread(consoleReader).detach();
     auto last = std::chrono::steady_clock::now();
     double statusTimer = 0;
-    std::string lineBuf;
     while (!g_quit) {
         auto now = std::chrono::steady_clock::now();
         double dt = std::chrono::duration<double>(now - last).count();
@@ -94,22 +118,12 @@ int main(int argc, char** argv) {
             statusTimer = 0;
             LOGI("%s", server.statusText().c_str());
         }
-        if (interactive) {
-            pollfd pfd{STDIN_FILENO, POLLIN, 0};
-            if (poll(&pfd, 1, 0) > 0 && (pfd.revents & POLLIN)) {
-                char buf[256];
-                ssize_t n = read(STDIN_FILENO, buf, sizeof(buf));
-                if (n <= 0) interactive = false;
-                for (ssize_t i = 0; i < n; ++i) {
-                    if (buf[i] == '\n') {
-                        handleConsole(server, lineBuf);
-                        lineBuf.clear();
-                    } else if (lineBuf.size() < 200) {
-                        lineBuf += buf[i];
-                    }
-                }
-            }
+        std::deque<std::string> pending;
+        {
+            std::lock_guard<std::mutex> lock(g_lineMutex);
+            pending.swap(g_lines);
         }
+        for (const std::string& l : pending) handleConsole(server, l);
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }
     LOGI("shutting down");

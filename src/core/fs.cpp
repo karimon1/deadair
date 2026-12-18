@@ -1,13 +1,20 @@
 #include "core/fs.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
-#include <sys/stat.h>
 
 #include "core/log.h"
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 namespace fs = std::filesystem;
 
@@ -24,7 +31,14 @@ bool looksLikeRoot(const fs::path& p) {
 
 void fsInit(const char* argv0) {
     std::error_code ec;
+#ifdef _WIN32
+    wchar_t buf[MAX_PATH * 4];
+    DWORD n = GetModuleFileNameW(nullptr, buf, (DWORD)(sizeof(buf) / sizeof(buf[0])));
+    fs::path exe = n ? fs::path(std::wstring(buf, n)) : fs::path();
+    if (n == 0) ec = std::make_error_code(std::errc::no_such_file_or_directory);
+#else
     fs::path exe = fs::read_symlink("/proc/self/exe", ec);
+#endif
     if (ec && argv0) exe = fs::absolute(argv0, ec);
     g_exeDir = exe.parent_path().string();
 
@@ -51,9 +65,14 @@ std::string fsExeDir() { return g_exeDir; }
 
 std::string fsUserDir() {
     std::string base;
+#ifdef _WIN32
+    if (const char* a = std::getenv("APPDATA"); a && *a) base = a;
+    else base = ".";
+#else
     if (const char* x = std::getenv("XDG_CONFIG_HOME"); x && *x) base = x;
     else if (const char* h = std::getenv("HOME")) base = std::string(h) + "/.config";
     else base = ".";
+#endif
     std::string dir = base + "/deadair";
     std::error_code ec;
     fs::create_directories(dir, ec);
@@ -82,9 +101,10 @@ bool fsWriteText(const std::string& path, const std::string& text) {
 }
 
 int64_t fsModTime(const std::string& path) {
-    struct stat st{};
-    if (stat(path.c_str(), &st) != 0) return 0;
-    return (int64_t)st.st_mtim.tv_sec * 1000000000ll + st.st_mtim.tv_nsec;
+    std::error_code ec;
+    auto t = fs::last_write_time(path, ec);
+    if (ec) return 0;
+    return (int64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(t.time_since_epoch()).count();
 }
 
 bool fsExists(const std::string& path) {

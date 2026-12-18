@@ -1,16 +1,11 @@
 #include "client/game_app.h"
 
-#include <signal.h>
-#include <spawn.h>
-#include <sys/wait.h>
-#include <unistd.h>
-#include <fcntl.h>
-#include <sys/stat.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <ctime>
+#include <filesystem>
 
 #include "core/fs.h"
 #include "core/log.h"
@@ -19,8 +14,6 @@
 #include "renderer/gl.h"
 #include "utilities/png_write.h"
 #include "deadair/version.h"
-
-extern char** environ;
 
 namespace da {
 
@@ -239,6 +232,9 @@ bool GameApp::init(int argc, char** argv) {
     LOGI("DEAD AIR %s \"%s\"", DEADAIR_VERSION_STRING, DEADAIR_CODENAME);
     loadConfig(argc, argv);
     if (!cfg_.getString("log").empty()) logSetFile(cfg_.getString("log"));
+#ifdef _WIN32
+    else logSetFile(fsUserDir() + "/client.log");  // GUI subsystem: there is no console to read
+#endif
     if (cfg_.getBool("log_debug")) logSetLevel(LogLevel::Debug);
 
     autoShotAt_ = cfg_.getFloat("screenshot_at", -1);
@@ -553,22 +549,7 @@ void GameApp::stopLocalServer() {
         localServer_->stop();
         localServer_.reset();
     }
-    if (hostPid_ > 0) {
-        kill(hostPid_, SIGTERM);
-        int status = 0;
-        for (int i = 0; i < 40; ++i) {  // up to 2 s for a clean shutdown
-            if (waitpid(hostPid_, &status, WNOHANG) == hostPid_) {
-                hostPid_ = -1;
-                break;
-            }
-            SDL_Delay(50);
-        }
-        if (hostPid_ > 0) {
-            kill(hostPid_, SIGKILL);
-            waitpid(hostPid_, &status, 0);
-        }
-        hostPid_ = -1;
-    }
+    hostProc_.stop();
 }
 
 void GameApp::endSession(const std::string& reason) {
@@ -643,7 +624,11 @@ void GameApp::startSinglePlayer() {
 
 void GameApp::startHost() {
     endSession("");
+#ifdef _WIN32
+    std::string exe = fsExeDir() + "/deadair_server.exe";
+#else
     std::string exe = fsExeDir() + "/deadair_server";
+#endif
     if (!fsExists(exe)) {
         endSession("CANNOT FIND deadair_server NEXT TO THE CLIENT");
         return;
@@ -658,23 +643,11 @@ void GameApp::startHost() {
                                      "--sv_timelimit=" + std::to_string(std::clamp(cfg_.getInt("host_timelimit", 10), 0, 120) * 60),
                                      "--sv_fraglimit=" + std::to_string(std::clamp(cfg_.getInt("host_fraglimit", 30), 0, 500)),
                                      "--sv_map=" + cfg_.getString("host_map", "sublevel9")};
-    std::vector<char*> argv;
-    for (auto& a : args) argv.push_back(a.data());
-    argv.push_back(nullptr);
-    posix_spawn_file_actions_t fa;
-    posix_spawn_file_actions_init(&fa);
-    posix_spawn_file_actions_addopen(&fa, STDIN_FILENO, "/dev/null", O_RDONLY, 0);
     std::string logPath = fsUserDir() + "/hosted_server.out";
-    posix_spawn_file_actions_addopen(&fa, STDOUT_FILENO, logPath.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
-    posix_spawn_file_actions_adddup2(&fa, STDOUT_FILENO, STDERR_FILENO);
-    pid_t pid = -1;
-    int rc = posix_spawn(&pid, exe.c_str(), &fa, nullptr, argv.data(), environ);
-    posix_spawn_file_actions_destroy(&fa);
-    if (rc != 0) {
+    if (!hostProc_.start(args, logPath)) {
         endSession("FAILED TO LAUNCH SERVER PROCESS");
         return;
     }
-    hostPid_ = pid;
     kind_ = SessionKind::Hosted;
     hostWait_ = 0;
     waitingForHost_ = true;
@@ -683,7 +656,7 @@ void GameApp::startHost() {
     menu_.clear();
     browser_.open();
     browser_.refresh({"127.0.0.1:" + std::to_string(hostPort_)}, hostPort_, 1);
-    LOGI("hosting: spawned dedicated server pid %d on port %u", (int)pid, hostPort_);
+    LOGI("hosting: spawned dedicated server pid %ld on port %u", hostProc_.id(), hostPort_);
 }
 
 void GameApp::joinAddress(const std::string& addr) {
@@ -703,9 +676,7 @@ void GameApp::updateSession(double dt) {
     if (localServer_) localServer_->update(dt);
     if (kind_ == SessionKind::Hosted && waitingForHost_) {
         hostWait_ += dt;
-        int status = 0;
-        if (hostPid_ > 0 && waitpid(hostPid_, &status, WNOHANG) == hostPid_) {
-            hostPid_ = -1;
+        if (hostProc_.pollExited()) {
             endSession("SERVER PROCESS EXITED (PORT IN USE?) - SEE " + fsUserDir() + "/hosted_server.out");
             return;
         }
@@ -956,7 +927,8 @@ void GameApp::screenshot() {
         time_t now = std::time(nullptr);
         std::strftime(name, sizeof(name), "deadair_%Y%m%d_%H%M%S.png", std::localtime(&now));
         std::string dir = fsUserDir() + "/screenshots";
-        mkdir(dir.c_str(), 0755);
+        std::error_code ec;
+        std::filesystem::create_directories(dir, ec);
         path = dir + "/" + name;
     }
     if (writePng(path, w, h, 3, flipped.data())) {
