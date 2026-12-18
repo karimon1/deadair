@@ -203,7 +203,7 @@ void Renderer::drawViewModel(const SceneView& v) {
     Vec3 up = cross(right, fwd);
     // grip sits low on the right, barrel converging slightly toward the crosshair
     Vec3 pos = c.pos + fwd * (19.0f + v.vm.offset.z - v.vm.kick * 3.0f) + right * (8.5f * (1.0f - v.vm.ads) + v.vm.offset.x) +
-               up * (-9.5f + 5.0f * v.vm.ads + v.vm.offset.y - v.vm.lower * 12.0f);
+               up * (-7.0f + 2.75f * v.vm.ads + v.vm.offset.y - v.vm.lower * 12.0f);
     Mat4 m = Mat4::translate(pos) * Mat4::rotateY(c.yaw) * Mat4::rotateZ(c.pitch + v.vm.kick * 6.0f) * Mat4::rotateY(-4.0f) *
              Mat4::scale({0.85f, 0.85f, 0.85f});
     Vec3 light = world.lightAt(c.pos, styles_) + Vec3{1, 0.9f, 0.6f} * v.vm.flash;

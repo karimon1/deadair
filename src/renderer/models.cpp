@@ -23,8 +23,8 @@ void buildWeapon(int w, MeshBuilder& m) {
             m.setColor({0.09f, 0.09f, 0.08f});
             m.box({2, 4.1f, -1.4f}, {7, 4.8f, 1.4f});
             m.cylinderX({5.5f, 5.0f, 0}, 1.1f, 2.4f, 8);
-            m.setColor({1.0f, 0.12f, 0.08f}, 0.5f);
-            m.sphere({7.7f, 5.0f, 0}, 0.45f, 6, 5);
+            m.setColor({1.0f, 0.08f, 0.04f});
+            m.sphere({4.5f, 5.0f, 0}, 0.45f, 6, 5);
             break;
         case WP_LAUNCHER:
             m.setColor({0.55f, 0.45f, 0.15f});
