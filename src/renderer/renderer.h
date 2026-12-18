@@ -46,6 +46,7 @@ struct ViewModelState {
     float kick = 0;   // recoil
     float lower = 0;  // weapon switch dip 0..1
     float flash = 0;  // muzzle flash
+    float flashPhase = 0;
 };
 
 struct SceneView {

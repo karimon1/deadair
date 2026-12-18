@@ -42,6 +42,8 @@ float approachAngle(float cur, float target, float maxStep) {
 Bot::Bot(int playerId, int skill, uint64_t seed) : id_(playerId), skill_(std::clamp(skill, 1, 5)), rng_(seed) {}
 
 int Bot::chooseWeapon(const Player& self, float dist) const {
+    if (self.hasWeapon[WP_CUTTER] && self.ammo[WP_CUTTER] > 0 && dist < 260) return WP_CUTTER;
+    if (self.hasWeapon[WP_STATIC_RIFLE] && self.ammo[WP_STATIC_RIFLE] > 0 && dist >= 260 && dist < 720) return WP_STATIC_RIFLE;
     if (self.hasWeapon[WP_RIFLE] && self.ammo[WP_RIFLE] > 0 && dist > 550) return WP_RIFLE;
     if (self.hasWeapon[WP_LAUNCHER] && self.ammo[WP_LAUNCHER] > 0 && dist > 140 && dist < 900) return WP_LAUNCHER;
     if (self.ammo[WP_NOISE] > 0) return WP_NOISE;
@@ -105,6 +107,10 @@ void Bot::chooseGoal(const GameWorld& world, const NavGraph& nav, const Player& 
             case IT_AMMO_LAUNCHER: want = self.hasWeapon[WP_LAUNCHER] && self.ammo[WP_LAUNCHER] < 15 ? 45 : 0; break;
             case IT_AMMO_RIFLE: want = self.hasWeapon[WP_RIFLE] && self.ammo[WP_RIFLE] < 10 ? 40 : 0; break;
             case IT_AMMO_NOISE: want = self.ammo[WP_NOISE] < 80 ? 30 : 0; break;
+            case IT_STATIC_RIFLE: want = !self.hasWeapon[WP_STATIC_RIFLE] ? 135 : (self.ammo[WP_STATIC_RIFLE] < 45 ? 38 : 0); break;
+            case IT_SHORTWAVE_CARBINE: want = !self.hasWeapon[WP_CUTTER] ? 140 : (self.ammo[WP_CUTTER] < 55 ? 40 : 0); break;
+            case IT_AMMO_STATIC: want = self.hasWeapon[WP_STATIC_RIFLE] && self.ammo[WP_STATIC_RIFLE] < 100 ? 42 : 0; break;
+            case IT_AMMO_SHORTWAVE: want = self.hasWeapon[WP_CUTTER] && self.ammo[WP_CUTTER] < 120 ? 42 : 0; break;
         }
         if (want <= 0) continue;
         float dist = length(it.pos - pos);
@@ -226,7 +232,7 @@ UserCmd Bot::think(const GameWorld& world, const NavGraph& nav) {
         }
         Vec3 toT = normalize(Vec3{d.x, 0, d.z});
         Vec3 side = Vec3{-toT.z, 0, toT.x} * (float)strafeDir_;
-        float pref = w == WP_RIFLE ? 700 : (w == WP_LAUNCHER ? 350 : 220);
+        float pref = w == WP_RIFLE ? 700 : (w == WP_LAUNCHER ? 350 : (w == WP_STATIC_RIFLE ? 470 : 220));
         Vec3 radial = toT * (targetDist > pref + 100 ? 1.0f : (targetDist < pref - 100 ? -1.0f : 0.0f));
         Vec3 combat = normalize(side + radial);
         // blend with path direction so bots still collect items mid-fight
@@ -257,7 +263,7 @@ UserCmd Bot::think(const GameWorld& world, const NavGraph& nav) {
 
     if (engage) {
         float err = std::fabs(angleNormalize180(desiredYaw - aimYaw_)) + std::fabs(desiredPitch - aimPitch_);
-        float tol = cmd.weapon == WP_RIFLE ? 2.5f : (cmd.weapon == WP_LAUNCHER ? 6.0f : 8.0f);
+        float tol = cmd.weapon == WP_RIFLE ? 2.5f : (cmd.weapon == WP_LAUNCHER ? 6.0f : ((cmd.weapon == WP_STATIC_RIFLE || cmd.weapon == WP_CUTTER) ? 5.0f : 8.0f));
         if (err < tol + sp.aimError) cmd.buttons |= BTN_ATTACK;
         // don't mortar point blank
         if (cmd.weapon == WP_LAUNCHER && targetDist < 110) cmd.buttons &= ~BTN_ATTACK;

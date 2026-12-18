@@ -31,6 +31,8 @@ public:
     void fillHud(HudData& h, ClientSession& s, bool singlePlayer);
     PostFrameFx frameFx(const ClientSession& s) const;
     void addChat(const std::string& line);
+    float aimPitchOffset() const { return aimPitch_; }
+    void debugMuzzleFlash() { muzzleFlash_ = 1.0f; muzzlePhase_ = 137.0f; }
 
     std::deque<KillFeedEntry> killFeed;
     std::deque<std::pair<std::string, float>> chatLog;
@@ -55,6 +57,7 @@ private:
     Vec3 gunPos(float yaw, float pitch) const;
     Vec3 eyePos_;
     float eyeHeight_ = 48.0f;
+    float localYaw_ = 0, localPitch_ = 0;
 
     Renderer* r_ = nullptr;
     Audio* a_ = nullptr;
@@ -68,6 +71,8 @@ private:
     // local feel
     float bobPhase_ = 0, bobAmount_ = 0;
     float landDip_ = 0, kick_ = 0, weaponLower_ = 0, muzzleFlash_ = 0;
+    float aimPitch_ = 0, muzzlePhase_ = 0;
+    float recoilVelocity_ = 0;
     float damageFx_ = 0, flashFx_ = 0, glitchFx_ = 0, shake_ = 0, deathFx_ = 0;
     float hitMarker_ = 0, damageDir_ = 0;
     float stepAccum_ = 0;

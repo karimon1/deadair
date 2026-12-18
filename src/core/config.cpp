@@ -79,8 +79,12 @@ bool Config::saveFile(const std::string& path) const {
     out << "# DEAD AIR configuration (auto-saved)\n";
     std::string curSection;
     // keys without section first
+    auto writeValue = [&](const std::string& v) {
+        if (v.find_first_of(";#\"") != std::string::npos) out << '"' << v << '"';
+        else out << v;
+    };
     for (auto& [k, v] : values_)
-        if (k.find('.') == std::string::npos) out << k << " = " << v << "\n";
+        if (k.find('.') == std::string::npos) { out << k << " = "; writeValue(v); out << "\n"; }
     for (auto& [k, v] : values_) {
         size_t dot = k.find('.');
         if (dot == std::string::npos) continue;
@@ -89,7 +93,7 @@ bool Config::saveFile(const std::string& path) const {
             out << "\n[" << sec << "]\n";
             curSection = sec;
         }
-        out << k.substr(dot + 1) << " = " << v << "\n";
+        out << k.substr(dot + 1) << " = "; writeValue(v); out << "\n";
     }
     return fsWriteText(path, out.str());
 }

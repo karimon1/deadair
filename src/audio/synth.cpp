@@ -147,6 +147,16 @@ std::vector<int16_t> generate(SoundId id) {
             normalize(b, 0.6f);
             break;
         }
+        case SND_FIRE_STATIC:
+        case SND_FIRE_SHORTWAVE: {
+            const bool shorty = id == SND_FIRE_SHORTWAVE;
+            b = noiseBurst(shorty ? 0.19f : 0.24f, shorty ? 3900.0f : 3000.0f, 0.055f, shorty ? 31 : 29);
+            addTone(b, 0, 0.16f, shorty ? 155.0f : 115.0f, 52.0f, 0.95f, 0, 0.055f); // low report
+            addTone(b, 0.006f, 0.11f, shorty ? 2100.0f : 1450.0f, 380.0f, 0.48f, 1, 0.024f); // hard crack
+            addTone(b, 0.025f, 0.075f, 720.0f, 260.0f, 0.3f, 2, 0.04f); // bolt and spring
+            normalize(b, 0.62f);
+            break;
+        }
         case SND_EXPLOSION: {
             b = make(1.6f);
             OnePole lp;

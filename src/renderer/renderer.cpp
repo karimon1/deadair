@@ -31,7 +31,7 @@ bool Renderer::init(int w, int h) {
 
     // compile every program up front so errors surface at startup
     const char* programs[] = {"world/world", "world/sky",  "world/sludge", "fx/model",    "fx/particle", "fx/shadow",
-                              "ui/ui",       "post/grade", "post/chroma",  "post/vhs",    "post/persist", "post/crt",
+                              "ui/ui",       "post/grade", "post/chroma",  "post/vhs",    "post/persist",
                               "post/copy"};
     bool ok = true;
     for (const char* p : programs) ok &= shaders.get(p) != nullptr;
@@ -67,12 +67,6 @@ void Renderer::applyConfig(const Config& c) {
     p.distortionAmount = c.getFloat("fx_distortion_amount", 0.35f);
     p.persistence = c.getBool("fx_persistence", true);
     p.persistenceAmount = c.getFloat("fx_persistence_amount", 0.3f);
-    p.crt = c.getBool("fx_crt", true);
-    p.scanlines = c.getFloat("fx_scanlines", 0.45f);
-    p.curvature = c.getBool("fx_curvature", true);
-    p.interlace = c.getBool("fx_interlace", true);
-    p.vignette = c.getFloat("fx_vignette", 0.5f);
-
     int q = std::clamp(c.getInt("r_quality", 1), 0, 2);
     quality.subdivision = q == 0 ? 96.0f : (q == 1 ? 48.0f : 32.0f);
     quality.particleDensity = q == 0 ? 0.4f : (q == 1 ? 0.8f : 1.0f);
@@ -214,6 +208,17 @@ void Renderer::drawViewModel(const SceneView& v) {
              Mat4::scale({0.85f, 0.85f, 0.85f});
     Vec3 light = world.lightAt(c.pos, styles_) + Vec3{1, 0.9f, 0.6f} * v.vm.flash;
     drawModel(*s, models.get(ModelLibrary::weaponModel(v.vm.weapon)), m, light, {1, 1, 1}, 0, 0, 0);
+    if (v.vm.weapon == WP_STATIC_RIFLE || v.vm.weapon == WP_CUTTER) {
+        Mat4 bolt = m * Mat4::translate({2.0f - std::min(v.vm.kick, 1.8f) * 3.0f, 4.1f, 0});
+        drawModel(*s, models.get(MDL_WEAPON_BOLT), bolt, light, {1, 1, 1}, 0, 0, 0);
+    }
+    if (v.vm.flash > 0.05f) {
+        const float muzzleX[WP_COUNT] = {10.0f, 14.0f, 28.0f, 30.0f, 24.0f};
+        Mat4 flame = m * Mat4::translate({muzzleX[std::clamp(v.vm.weapon, 0, WP_COUNT - 1)], 0, 0}) *
+                     Mat4::rotateX(v.vm.flashPhase * 53.0f) *
+                     Mat4::scale({0.8f + v.vm.flash * 0.8f, 1.2f + v.vm.flash * 0.7f, 1.2f + v.vm.flash * 0.7f});
+        drawModel(*s, models.get(MDL_MUZZLE_FLASH), flame, {1.0f, 0.72f, 0.35f}, {1, 1, 1}, 0, 0, 0);
+    }
     s->set("uFullbright", 0.0f);
 }
 
@@ -272,13 +277,15 @@ void Renderer::renderScene(const SceneView& v) {
         for (const RenderItem& it : v.items) {
             if (!fr.sphereVisible(it.pos, 32.0f)) continue;
             float bob = std::sin(v.time * 2.2f + it.phase) * 3.0f + 10.0f;
-            float scale = (it.type == IT_LAUNCHER || it.type == IT_RIFLE) ? 1.5f : (it.type == IT_MEGA ? 1.2f : 1.0f);
+            float scale = (it.type == IT_LAUNCHER || it.type == IT_RIFLE || it.type == IT_STATIC_RIFLE || it.type == IT_SHORTWAVE_CARBINE) ? 1.5f : (it.type == IT_MEGA ? 1.2f : 1.0f);
             Mat4 m = Mat4::translate(it.pos + Vec3{0, bob, 0}) * Mat4::rotateY(v.time * 70.0f + it.phase * 50.0f) *
                      Mat4::scale({scale, scale, scale});
             Vec3 tint = white;
             if (it.type == IT_AMMO_LAUNCHER) tint = {1.0f, 0.5f, 0.1f};
             else if (it.type == IT_AMMO_RIFLE) tint = {0.3f, 0.9f, 1.0f};
             else if (it.type == IT_AMMO_NOISE) tint = {0.4f, 1.0f, 0.4f};
+            else if (it.type == IT_AMMO_STATIC) tint = {1.0f, 0.58f, 0.2f};
+            else if (it.type == IT_AMMO_SHORTWAVE) tint = {1.0f, 0.35f, 0.12f};
             drawModel(*ms, models.get(ModelLibrary::itemModel(it.type)), m, world.lightAt(it.pos + Vec3{0, 16, 0}, styles_) + Vec3{0.2f, 0.2f, 0.2f},
                       tint, 0, 0, it.phase);
         }
@@ -298,6 +305,10 @@ void Renderer::renderScene(const SceneView& v) {
 
 void Renderer::beginUI(const PostFrameFx& fx, float time) { post.process(shaders, postSettings, fx, time, noise); }
 
-void Renderer::present(const PostFrameFx& fx, float time) { post.present(shaders, postSettings, fx, time, noise); }
+void Renderer::present(const PostFrameFx& fx, float time) {
+    (void)fx;
+    (void)time;
+    post.present(shaders);
+}
 
 }  // namespace da

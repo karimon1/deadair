@@ -201,6 +201,10 @@ item ammo_rifle 200 192 440
 item ammo_rifle -300 224 840
 item ammo_noise -400 0 0
 item ammo_noise 128 0 -656
+item static_rifle -900 0 160
+item shortwave_carbine -800 0 0
+item ammo_static 448 0 -448
+item ammo_shortwave -448 0 448
 
 # ============================================================ PROPS (visual)
 prop desk -816 0 -192 90 1

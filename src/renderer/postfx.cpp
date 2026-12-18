@@ -123,27 +123,15 @@ void PostFX::process(ShaderManager& sm, const PostSettings& s, const PostFrameFx
     cur_->bind();  // UI may now draw into the broadcast image
 }
 
-void PostFX::present(ShaderManager& sm, const PostSettings& s, const PostFrameFx& fx, float time,
-                     const Texture2D& noise) {
+void PostFX::present(ShaderManager& sm) {
     Framebuffer::bindDefault(winW_, winH_);
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_BLEND);
-    Shader* sh = s.crt ? sm.get("post/crt") : sm.get("post/copy");
+    Shader* sh = sm.get("post/copy");
     if (!sh || !cur_) return;
     sh->use();
-    noise.bind(1);
-    sh->set("uNoise", 1);
-    sh->set("uTime", time);
-    sh->set("uFrame", (float)(frame_ % 4096));
-    sh->set("uScanlines", s.scanlines);
-    sh->set("uCurvature", s.curvature ? 1.0f : 0.0f);
-    sh->set("uInterlace", s.interlace ? 1.0f : 0.0f);
-    sh->set("uVignette", s.vignette);
-    sh->set("uSignalLoss", fx.signalLoss);
     cur_->bindTexture(0);
     sh->set("uSrc", 0);
-    sh->set("uResolution", Vec2{(float)winW_, (float)winH_});
-    sh->set("uSrcResolution", Vec2{(float)cur_->width(), (float)cur_->height()});
     glBindVertexArray(emptyVao_);
     glDrawArrays(GL_TRIANGLES, 0, 3);
 }

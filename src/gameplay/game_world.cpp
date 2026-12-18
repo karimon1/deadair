@@ -119,9 +119,10 @@ void GameWorld::spawnPlayer(int id) {
     p.alive = true;
     p.weapon = WP_NOISE;
     p.hasWeapon[WP_NOISE] = true;
-    p.hasWeapon[WP_LAUNCHER] = p.hasWeapon[WP_RIFLE] = false;
+    for (int w = 1; w < WP_COUNT; ++w) p.hasWeapon[w] = false;
     for (int w = 0; w < WP_COUNT; ++w) p.ammo[w] = weaponDef(w).startAmmo;
     p.weaponReadyMs = 300;
+    p.autoSpread = 0;
     p.respawnMs = 0;
     p.spawnProtectMs = kSpawnProtectMs;
     p.lastAttacker = -1;
@@ -195,14 +196,16 @@ void GameWorld::runPlayerCmd(int id, const UserCmd& cmdIn) {
         p.weaponReadyMs = std::max(p.weaponReadyMs, 200.0f);
     }
     p.weaponReadyMs = std::max(-kTickMs, p.weaponReadyMs - kTickMs);
+    p.autoSpread = std::max(0.0f, p.autoSpread - 0.00015f);
     p.firedThisTick = false;
     if ((cmd.buttons & BTN_ATTACK) && p.weaponReadyMs <= 0 && matchState_ != MatchState::Intermission) {
         if (p.ammo[p.weapon] > 0) {
             fireWeapon(id, cmd);
         } else {
             // out of ammo: fall back to best weapon with ammo
-            for (int w = WP_COUNT - 1; w >= 0; --w)
-                if (p.hasWeapon[w] && p.ammo[w] > 0) { p.weapon = (uint8_t)w; break; }
+            // Preserve the familiar fallback order: starter, precision rifle, mortar, then automatics.
+            const int fallback[] = {WP_NOISE, WP_RIFLE, WP_LAUNCHER, WP_STATIC_RIFLE, WP_CUTTER};
+            for (int w : fallback) if (p.hasWeapon[w] && p.ammo[w] > 0) { p.weapon = (uint8_t)w; break; }
             p.weaponReadyMs = 300;
         }
     }
@@ -231,7 +234,12 @@ void GameWorld::fireWeapon(int id, const UserCmd& cmd) {
         projectiles_.push_back(pr);
         emit({EventType::RocketFire, (uint8_t)id, 0, 0, pr.pos, {}});
     } else {
-        fireHitscan(id, p.weapon, eye, dir, cmd.viewTimeMs, def.spread);
+        float spread = def.spread;
+        if (p.weapon == WP_STATIC_RIFLE || p.weapon == WP_CUTTER) {
+            spread += p.autoSpread;
+            p.autoSpread = std::min(0.018f, p.autoSpread + (p.weapon == WP_CUTTER ? 0.0030f : 0.0022f));
+        }
+        fireHitscan(id, p.weapon, eye, dir, cmd.viewTimeMs, spread);
     }
 }
 
@@ -289,7 +297,7 @@ void GameWorld::fireHitscan(int id, int weapon, const Vec3& start, const Vec3& d
     }
     Vec3 hitPos = start + delta * bestT;
     emit({weapon == WP_RIFLE ? EventType::ShotRifle : EventType::ShotNoise, (uint8_t)id,
-          (uint8_t)(victim >= 0 ? 1 : (bestT < 1.0f ? 2 : 0)), 0, start, hitPos});
+          (uint8_t)(victim >= 0 ? 1 : (bestT < 1.0f ? 2 : 0)), (int16_t)weapon, start, hitPos});
     if (victim >= 0) damage(victim, id, def.damage, dir, weapon == WP_RIFLE ? 2.0f : 1.5f, weapon);
 }
 
@@ -364,8 +372,10 @@ void GameWorld::touchItems(int id) {
             case IT_ARMOR: if (p.armor < 200) { p.armor = std::min(200, p.armor + 50); taken = true; } break;
             case IT_SHARD: if (p.armor < 200) { p.armor = std::min(200, p.armor + 5); taken = true; } break;
             case IT_LAUNCHER:
-            case IT_RIFLE: {
-                int w = it.type == IT_LAUNCHER ? WP_LAUNCHER : WP_RIFLE;
+            case IT_RIFLE:
+            case IT_STATIC_RIFLE:
+            case IT_SHORTWAVE_CARBINE: {
+                int w = it.type == IT_LAUNCHER ? WP_LAUNCHER : (it.type == IT_RIFLE ? WP_RIFLE : (it.type == IT_STATIC_RIFLE ? WP_STATIC_RIFLE : WP_CUTTER));
                 if (!p.hasWeapon[w] || p.ammo[w] < weaponDef(w).maxAmmo) {
                     bool had = p.hasWeapon[w];
                     p.hasWeapon[w] = true;
@@ -377,8 +387,10 @@ void GameWorld::touchItems(int id) {
             }
             case IT_AMMO_LAUNCHER:
             case IT_AMMO_RIFLE:
-            case IT_AMMO_NOISE: {
-                int w = it.type == IT_AMMO_LAUNCHER ? WP_LAUNCHER : (it.type == IT_AMMO_RIFLE ? WP_RIFLE : WP_NOISE);
+            case IT_AMMO_NOISE:
+            case IT_AMMO_STATIC:
+            case IT_AMMO_SHORTWAVE: {
+                int w = it.type == IT_AMMO_LAUNCHER ? WP_LAUNCHER : (it.type == IT_AMMO_RIFLE ? WP_RIFLE : (it.type == IT_AMMO_NOISE ? WP_NOISE : (it.type == IT_AMMO_STATIC ? WP_STATIC_RIFLE : WP_CUTTER)));
                 if (p.ammo[w] < weaponDef(w).maxAmmo) {
                     p.ammo[w] = std::min(weaponDef(w).maxAmmo, p.ammo[w] + weaponDef(w).pickupAmmo);
                     taken = true;

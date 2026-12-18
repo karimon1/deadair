@@ -10,7 +10,7 @@ shaders/
   world/   world (level geometry), sky, sludge
   fx/      model (props, characters, items, viewmodel), particle, shadow
   ui/      ui (menus, HUD, text)
-  post/    grade, chroma, vhs, persist, crt, copy
+  post/    grade, chroma, vhs, persist, copy
 ```
 
 ## Includes
@@ -58,7 +58,7 @@ Post passes receive:
 ## The post chain
 
 ```
-scene (render scale, nearest upscale) → grade → chroma → vhs → persist → [UI drawn here] → crt | copy → window
+scene (render scale, nearest upscale) → grade → chroma → vhs → persist → [UI drawn here] → copy → window
 ```
 
 1. **grade**:
@@ -75,10 +75,8 @@ scene (render scale, nearest upscale) → grade → chroma → vhs → persist �
    - grain, dropouts and head-switching noise (*noise*)
    - full static when the signal is lost
 4. **persist**: bright pixels linger (phosphor-style frame persistence).
-5. UI is drawn at window resolution after the analog passes. Text stays readable, and the final
-   CRT pass still makes it feel like part of the picture.
-6. **crt**: barrel curvature, scanlines, aperture grille, interlaced fields, halation and
-   vignette. If `fx_crt = 0`, **copy** runs instead.
+5. UI is drawn at window resolution after the analog passes. Text stays readable in the final image.
+6. **copy** sends the finished image directly to the window.
 
 Each stage has its own enable switch and strength (`fx_*`). A disabled stage is skipped
 completely and costs no GPU time. The chain never makes the game unreadable: the defaults are

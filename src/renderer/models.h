@@ -19,6 +19,10 @@ enum ModelId {
     MDL_WEAPON_NOISE,
     MDL_WEAPON_MORTAR,
     MDL_WEAPON_RIFLE,
+    MDL_WEAPON_STATIC,
+    MDL_WEAPON_SHORTWAVE,
+    MDL_MUZZLE_FLASH,
+    MDL_WEAPON_BOLT,
     MDL_ITEM_HEALTH,
     MDL_ITEM_MEGA,
     MDL_ITEM_ARMOR,
@@ -34,7 +38,7 @@ public:
     void destroy();
     const GpuMesh& get(ModelId id) const { return models_[id]; }
     const GpuMesh* prop(const std::string& name);  // loads assets/models/<name>.obj on first use
-    static ModelId weaponModel(int weapon) { return (ModelId)(MDL_WEAPON_NOISE + std::min(std::max(weapon, 0), 2)); }
+    static ModelId weaponModel(int weapon) { return (ModelId)(MDL_WEAPON_NOISE + std::min(std::max(weapon, 0), WP_COUNT - 1)); }
     static ModelId itemModel(int item);
 
 private:

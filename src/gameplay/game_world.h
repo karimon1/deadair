@@ -59,9 +59,10 @@ struct Player {
     int health = 0, armor = 0;
     bool alive = false;
     uint8_t weapon = WP_NOISE;
-    bool hasWeapon[WP_COUNT] = {true, false, false};
-    int ammo[WP_COUNT] = {0, 0, 0};
+    bool hasWeapon[WP_COUNT] = {true};
+    int ammo[WP_COUNT] = {};
     float weaponReadyMs = 0;    // ms until weapon may fire again
+    float autoSpread = 0;
     int respawnMs = 0;          // time since death
     int spawnProtectMs = 0;
     int hurtAccumMs = 0;

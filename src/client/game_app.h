@@ -114,15 +114,18 @@ private:
 
     // input / view
     float yaw_ = 0, pitch_ = 0;
+    float appliedAimRecoil_ = 0;
     int wishWeapon_ = 0;
+    int wheelPulse_ = 0;
     bool chatting_ = false;
     std::string chatBuf_;
     bool showScores_ = false;
     bool menuOpen_ = false;
-    SDL_Scancode binds_[16] = {};
+    int binds_[16] = {};
 
     // timing / stats
     double time_ = 0;
+    float frameDt_ = 1.0f / 60.0f;
     double fpsTimer_ = 0;
     int fpsFrames_ = 0;
     float fps_ = 0, frameMs_ = 0;
@@ -131,8 +134,10 @@ private:
 
     // automation (testing / screenshots)
     double autoShotAt_ = -1, autoQuitAt_ = -1;
+    double debugMuzzleAt_ = -1;
     std::string autoShotPath_;
     bool autoShotDone_ = false;
+    bool debugMuzzleDone_ = false;
 };
 
 }  // namespace da

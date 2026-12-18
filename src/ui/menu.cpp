@@ -21,6 +21,7 @@ const Vec4 kDim{0.55f, 0.6f, 0.55f, 1.0f};
 
 void Menu::push(std::shared_ptr<MenuPage> p) {
     editing_ = false;
+    waitingBind_ = false;
     stack_.push_back(std::move(p));
     MenuPage* t = top();
     if (t->refresh) t->refresh(*t);
@@ -30,6 +31,7 @@ void Menu::push(std::shared_ptr<MenuPage> p) {
 
 void Menu::pop() {
     editing_ = false;
+    waitingBind_ = false;
     if (!stack_.empty()) stack_.pop_back();
 }
 
@@ -109,6 +111,7 @@ void Menu::keyEnter() {
         if (sound.select) sound.select();
         return;
     }
+    if (waitingBind_) return;
     switch (it.kind) {
         case MenuItemKind::Action:
             if (sound.select) sound.select();
@@ -117,6 +120,10 @@ void Menu::keyEnter() {
         case MenuItemKind::Text:
             editing_ = true;
             editBuf_ = cfg_.getString(it.cvar);
+            if (sound.select) sound.select();
+            return;
+        case MenuItemKind::Bind:
+            waitingBind_ = true;
             if (sound.select) sound.select();
             return;
         case MenuItemKind::Toggle:
@@ -128,6 +135,11 @@ void Menu::keyEnter() {
 }
 
 void Menu::keyBack() {
+    if (waitingBind_) {
+        waitingBind_ = false;
+        if (sound.back) sound.back();
+        return;
+    }
     if (editing_) {
         editing_ = false;
         if (sound.back) sound.back();
@@ -142,6 +154,18 @@ void Menu::keyBack() {
 
 void Menu::keyBackspace() {
     if (editing_ && !editBuf_.empty()) editBuf_.pop_back();
+    else if (top() && !top()->items.empty() && top()->items[(size_t)top()->selected].kind == MenuItemKind::Bind) {
+        MenuItem& it = top()->items[(size_t)top()->selected];
+        cfg_.set(it.cvar, ""); changed(it);
+    }
+}
+
+void Menu::captureBind(const std::string& value) {
+    if (!waitingBind_ || !top() || top()->items.empty()) return;
+    MenuItem& it = top()->items[(size_t)top()->selected];
+    if (it.kind != MenuItemKind::Bind) { waitingBind_ = false; return; }
+    cfg_.set(it.cvar, value); changed(it); waitingBind_ = false;
+    if (sound.select) sound.select();
 }
 
 void Menu::textInput(const std::string& s) {
@@ -155,7 +179,7 @@ void Menu::textInput(const std::string& s) {
 }
 
 void Menu::mouseMove(float x, float y) {
-    if (editing_ || !top()) return;
+    if (editing_ || waitingBind_ || !top()) return;
     for (const Hit& h : hits_)
         if (y >= h.y0 && y < h.y1 && x >= listX0_ && x <= listX1_ && top()->selected != h.index) {
             top()->selected = h.index;
@@ -188,6 +212,7 @@ void Menu::wheel(int dy) {
 }
 
 std::string Menu::valueText(const MenuItem& it) const {
+    if (it.dynamicValue) return it.dynamicValue();
     char buf[64];
     switch (it.kind) {
         case MenuItemKind::Toggle: return cfg_.getBool(it.cvar) ? "[ON ]" : "[OFF]";
@@ -206,6 +231,7 @@ std::string Menu::valueText(const MenuItem& it) const {
             return "< " + cur + " >";
         }
         case MenuItemKind::Text: return cfg_.getString(it.cvar);
+        case MenuItemKind::Bind: return cfg_.getString(it.cvar).empty() ? "[ UNBOUND ]" : "[ " + cfg_.getString(it.cvar) + " ]";
         default: return "";
     }
 }
@@ -282,7 +308,8 @@ void Menu::draw(UIDraw& ui, float t, bool overGame) {
         Vec4 c = sel ? Vec4{0, 0, 0, 1} : (it.color.w > 0 ? it.color : kWhite);
         ui.text(x0 + 30 * s, y + 3 * s, (sel ? "> " : "  ") + label, px, c);
         std::string val;
-        if (editing_ && sel) val = editBuf_ + (std::fmod(t, 0.8f) < 0.4f ? "_" : " ");
+        if (waitingBind_ && sel) val = std::fmod(t, 0.8f) < 0.4f ? "PRESS A KEY..." : "               ";
+        else if (editing_ && sel) val = editBuf_ + (std::fmod(t, 0.8f) < 0.4f ? "_" : " ");
         else val = valueText(it);
         if (!val.empty()) ui.text(valueX, y + 3 * s, val, px, sel ? Vec4{0, 0, 0.4f, 1} : kCyan);
         y += lh;

@@ -29,7 +29,7 @@ struct HudData {
     int health = 100, armor = 0;
     int weapon = 0;
     uint8_t weaponMask = 1;
-    uint16_t ammo[WP_COUNT] = {0, 0, 0};
+    uint16_t ammo[WP_COUNT] = {};
     bool alive = true;
     float respawnIn = 0;
     // match

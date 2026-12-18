@@ -5,8 +5,8 @@
 //     -> chroma       chromatic aberration + color-channel misalignment
 //     -> vhs          tape bleed, analog noise, tracking bands, horizontal signal distortion
 //     -> persistence  frame persistence / ghosting (history buffer)
-//     -> [UI composited here when ui_through_crt is on]
-//     -> crt          scanlines, shadow mask, curvature, interlacing, vignette -> screen
+//     -> [UI composited here]
+//     -> copy         final image -> screen
 //
 // Every stage is a separate GLSL program and can be toggled and scaled independently.
 #pragma once
@@ -33,11 +33,6 @@ struct PostSettings {
     float distortionAmount = 0.4f;
     bool persistence = true;
     float persistenceAmount = 0.3f;
-    bool crt = true;
-    float scanlines = 0.45f;
-    bool curvature = true;
-    bool interlace = true;
-    float vignette = 0.5f;
 };
 
 // Per-frame transient effects driven by gameplay.
@@ -56,8 +51,8 @@ public:
     void beginScene();
     // Runs grade..persistence. Leaves the result bound as the current target for UI drawing.
     void process(ShaderManager& sm, const PostSettings& s, const PostFrameFx& fx, float time, const Texture2D& noise);
-    // Final CRT (or copy) pass to the window.
-    void present(ShaderManager& sm, const PostSettings& s, const PostFrameFx& fx, float time, const Texture2D& noise);
+    // Copy the finished broadcast image to the window.
+    void present(ShaderManager& sm);
     int sceneWidth() const { return scene_.width(); }
     int sceneHeight() const { return scene_.height(); }
     int windowWidth() const { return winW_; }

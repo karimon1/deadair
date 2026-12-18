@@ -19,13 +19,32 @@ namespace da {
 
 namespace {
 
-enum Bind { B_FORWARD, B_BACK, B_LEFT, B_RIGHT, B_JUMP, B_CROUCH, B_W1, B_W2, B_W3, B_NEXTW, B_SCORES, B_CHAT, B_FIRE, B_COUNT };
-const char* kBindCvars[B_COUNT] = {"bind_forward", "bind_back",   "bind_left",   "bind_right", "bind_jump",
-                                   "bind_crouch",  "bind_weapon1", "bind_weapon2", "bind_weapon3", "bind_nextweapon",
-                                   "bind_scores",  "bind_chat",   "bind_fire"};
-const char* kBindDefaults[B_COUNT] = {"W", "S", "A", "D", "Space", "Left Ctrl", "1", "2", "3", "Q", "Tab", "T", ""};
-const char* kBindLabels[B_COUNT] = {"FORWARD", "BACK", "STRAFE LEFT", "STRAFE RIGHT", "JUMP", "CROUCH", "NOISE CARBINE",
-                                    "SIGNAL MORTAR", "BROADCAST RIFLE", "NEXT WEAPON", "ROSTER", "CHAT", "FIRE (KEY)"};
+enum Bind { B_FORWARD, B_BACK, B_LEFT, B_RIGHT, B_JUMP, B_ALTJUMP, B_CROUCH, B_W1, B_W2, B_W3, B_W4, B_W5, B_NEXTW, B_SCORES, B_CHAT, B_FIRE, B_COUNT };
+const char* kBindCvars[B_COUNT] = {"bind_forward", "bind_back",   "bind_left", "bind_right", "bind_jump",
+                                   "bind_jump_mouse", "bind_crouch", "bind_weapon1", "bind_weapon2", "bind_weapon3", "bind_weapon4", "bind_weapon5", "bind_nextweapon",
+                                   "bind_scores", "bind_chat", "bind_fire"};
+const char* kBindDefaults[B_COUNT] = {"W", "S", "A", "D", "Space", "Mouse 2", "Left Ctrl", "1", "2", "3", "4", "5", "Q", "Tab", "T", "Mouse 1"};
+const char* kBindLabels[B_COUNT] = {"FORWARD", "BACK", "STRAFE LEFT", "STRAFE RIGHT", "JUMP", "ALT JUMP", "CROUCH", "NOISE CARBINE",
+                                    "SIGNAL MORTAR", "BROADCAST RIFLE", "STATIC RIFLE", "SHORTWAVE CARBINE", "NEXT WEAPON", "ROSTER", "CHAT", "FIRE"};
+
+int parseBinding(const std::string& name) {
+    if (name == "Mouse 1") return -1;
+    if (name == "Mouse 2") return -2;
+    if (name == "Mouse 3") return -3;
+    if (name == "Mouse 4") return -4;
+    if (name == "Mouse 5") return -5;
+    if (name == "Wheel Up") return -6;
+    if (name == "Wheel Down") return -7;
+    SDL_Scancode sc = name.empty() ? SDL_SCANCODE_UNKNOWN : SDL_GetScancodeFromName(name.c_str());
+    if (sc == SDL_SCANCODE_UNKNOWN && !name.empty()) {
+        SDL_Keycode key = SDL_GetKeyFromName(name.c_str());
+        if (key != SDLK_UNKNOWN) sc = SDL_GetScancodeFromKey(key, nullptr);
+    }
+    return sc == SDL_SCANCODE_UNKNOWN ? 0 : (int)sc;
+}
+std::string mouseBindingName(uint8_t button) {
+    return button >= SDL_BUTTON_LEFT && button <= SDL_BUTTON_X2 ? "Mouse " + std::to_string((int)button) : "";
+}
 
 // Surreal loading-screen copy. Original text.
 const char* kStandBy[] = {
@@ -87,11 +106,7 @@ void defaults(Config& c) {
     def("fx_distortion_amount", "0.35");
     def("fx_persistence", "1");
     def("fx_persistence_amount", "0.3");
-    def("fx_crt", "1");
-    def("fx_scanlines", "0.45");
-    def("fx_curvature", "1");
-    def("fx_interlace", "1");
-    def("fx_vignette", "0.5");
+    for (const char* key : {"fx_crt", "fx_scanlines", "fx_curvature", "fx_interlace", "fx_vignette"}) c.erase(key);
     def("snd_master", "0.8");
     def("snd_sfx", "1.0");
     def("snd_ambience", "0.7");
@@ -146,7 +161,7 @@ void GameApp::saveConfig() {
     Config out;
     for (const auto& [k, v] : cfg_.all()) {
         // launch-only / automation arguments are never persisted
-        static const char* kTransient[] = {"autostart", "connect", "attract_spawn", "attract_cam", "screenshot", "screenshot_at", "quit_after", "log", "log_debug", "data", "config"};
+        static const char* kTransient[] = {"autostart", "connect", "attract_spawn", "attract_cam", "screenshot", "screenshot_at", "quit_after", "debug_muzzle_at", "log", "log_debug", "data", "config"};
         if (std::find(std::begin(kTransient), std::end(kTransient), k) != std::end(kTransient)) continue;
         // a command-line override that was not changed in the menus applies to this run only
         if (argCfg_.has(k) && argCfg_.getString(k) == v) {
@@ -222,7 +237,8 @@ void GameApp::applyAll() {
     session_.interpMs = clampf(cfg_.getFloat("cl_interp", 100.0f), 50.0f, 300.0f);
     for (int b = 0; b < B_COUNT; ++b) {
         std::string k = cfg_.getString(kBindCvars[b]);
-        binds_[b] = k.empty() ? SDL_SCANCODE_UNKNOWN : SDL_GetScancodeFromName(k.c_str());
+        if (b == B_FIRE && k.empty()) { k = kBindDefaults[b]; cfg_.set(kBindCvars[b], k); }
+        binds_[b] = parseBinding(k);
     }
 }
 
@@ -240,6 +256,7 @@ bool GameApp::init(int argc, char** argv) {
     autoShotAt_ = cfg_.getFloat("screenshot_at", -1);
     autoShotPath_ = cfg_.getString("screenshot", "");
     autoQuitAt_ = cfg_.getFloat("quit_after", -1);
+    debugMuzzleAt_ = cfg_.getFloat("debug_muzzle_at", -1);
 
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
         LOGE("SDL_Init failed: %s", SDL_GetError());
@@ -356,6 +373,7 @@ void GameApp::handleEvent(const SDL_Event& e) {
             break;
         case SDL_EVENT_WINDOW_FOCUS_LOST:
             focused_ = false;
+            if (menu_.waitingForBind()) menu_.keyBack();
             updateMouseCapture();
             break;
         case SDL_EVENT_WINDOW_FOCUS_GAINED:
@@ -387,26 +405,77 @@ void GameApp::handleEvent(const SDL_Event& e) {
             break;
         case SDL_EVENT_MOUSE_BUTTON_DOWN:
             if (menuOpen_) {
+                if (menu_.waitingForBind()) {
+                    std::string value = mouseBindingName(e.button.button);
+                    if (!value.empty()) {
+                        menu_.captureBind(value);
+                        bool duplicate = false;
+                        const std::string selected = menu_.top()->items[(size_t)menu_.top()->selected].cvar;
+                        for (int b = 0; b < B_COUNT; ++b)
+                            if (kBindCvars[b] != selected && cfg_.getString(kBindCvars[b]) == value) { cfg_.set(kBindCvars[b], ""); duplicate = true; }
+                        applyAll();
+                        saveConfig();
+                        if (duplicate) setStatus("DUPLICATE BINDING CLEARED");
+                    }
+                    break;
+                }
                 // mouse coords are in window points; UI is in pixels
                 int ww, wh;
                 SDL_GetWindowSize(window_, &ww, &wh);
                 float sx = (float)winW_ / std::max(1, ww), sy = (float)winH_ / std::max(1, wh);
                 menu_.mouseClick(e.button.x * sx, e.button.y * sy, e.button.button == SDL_BUTTON_RIGHT);
+            } else if (state_ == AppState::InGame && !menuOpen_ && !chatting_) {
+                int pressed = -(int)e.button.button;
+                uint8_t mask = session_.lastSnapshot().weaponMask;
+                if (pressed == binds_[B_W1]) wishWeapon_ = WP_NOISE;
+                if (pressed == binds_[B_W2] && (mask & (1 << WP_LAUNCHER))) wishWeapon_ = WP_LAUNCHER;
+                if (pressed == binds_[B_W3] && (mask & (1 << WP_RIFLE))) wishWeapon_ = WP_RIFLE;
+                if (pressed == binds_[B_W4] && (mask & (1 << WP_STATIC_RIFLE))) wishWeapon_ = WP_STATIC_RIFLE;
+                if (pressed == binds_[B_W5] && (mask & (1 << WP_CUTTER))) wishWeapon_ = WP_CUTTER;
+                if (pressed == binds_[B_NEXTW]) {
+                    for (int i = 1; i <= WP_COUNT; ++i) { int w = (wishWeapon_ + i) % WP_COUNT; if (mask & (1 << w)) { wishWeapon_ = w; break; } }
+                }
+                if (pressed == binds_[B_SCORES]) showScores_ = true;
+                if (pressed == binds_[B_CHAT] && kind_ != SessionKind::SinglePlayer) {
+                    chatting_ = true; chatBuf_.clear(); SDL_StartTextInput(window_); updateMouseCapture();
+                }
             }
             break;
+        case SDL_EVENT_MOUSE_BUTTON_UP:
+            if (state_ == AppState::InGame && -(int)e.button.button == binds_[B_SCORES]) showScores_ = false;
+            break;
         case SDL_EVENT_MOUSE_WHEEL:
-            if (menuOpen_) {
+            if (menuOpen_ && menu_.waitingForBind()) {
+                if (e.wheel.y != 0) {
+                    std::string value = e.wheel.y > 0 ? "Wheel Up" : "Wheel Down";
+                    menu_.captureBind(value);
+                    bool duplicate = false;
+                    const std::string selected = menu_.top()->items[(size_t)menu_.top()->selected].cvar;
+                    for (int b = 0; b < B_COUNT; ++b)
+                        if (kBindCvars[b] != selected && cfg_.getString(kBindCvars[b]) == value) { cfg_.set(kBindCvars[b], ""); duplicate = true; }
+                    applyAll(); saveConfig();
+                    if (duplicate) setStatus("DUPLICATE BINDING CLEARED");
+                }
+            } else if (menuOpen_) {
                 menu_.wheel(e.wheel.y > 0 ? 1 : (e.wheel.y < 0 ? -1 : 0));
             } else if (state_ == AppState::InGame) {
+                wheelPulse_ = e.wheel.y > 0 ? -6 : -7;
                 uint8_t mask = session_.lastSnapshot().weaponMask;
-                int dir = e.wheel.y > 0 ? -1 : 1;
-                for (int i = 1; i <= WP_COUNT; ++i) {
-                    int w = ((wishWeapon_ + dir * i) % WP_COUNT + WP_COUNT) % WP_COUNT;
-                    if (mask & (1 << w)) {
-                        wishWeapon_ = w;
-                        break;
-                    }
+                int step = e.wheel.y > 0 ? -1 : 1;
+                if ((e.wheel.y > 0 && binds_[B_W1] == -6) || (e.wheel.y < 0 && binds_[B_W1] == -7)) wishWeapon_ = WP_NOISE;
+                if ((e.wheel.y > 0 && binds_[B_W2] == -6) || (e.wheel.y < 0 && binds_[B_W2] == -7)) wishWeapon_ = WP_LAUNCHER;
+                if ((e.wheel.y > 0 && binds_[B_W3] == -6) || (e.wheel.y < 0 && binds_[B_W3] == -7)) wishWeapon_ = WP_RIFLE;
+                if ((e.wheel.y > 0 && binds_[B_W4] == -6) || (e.wheel.y < 0 && binds_[B_W4] == -7)) wishWeapon_ = WP_STATIC_RIFLE;
+                if ((e.wheel.y > 0 && binds_[B_W5] == -6) || (e.wheel.y < 0 && binds_[B_W5] == -7)) wishWeapon_ = WP_CUTTER;
+                if ((e.wheel.y > 0 && binds_[B_CHAT] == -6) || (e.wheel.y < 0 && binds_[B_CHAT] == -7)) {
+                    if (kind_ != SessionKind::SinglePlayer) { chatting_ = true; chatBuf_.clear(); SDL_StartTextInput(window_); updateMouseCapture(); }
                 }
+                int dir = e.wheel.y > 0 ? -1 : 1;
+                if ((e.wheel.y > 0 && binds_[B_NEXTW] == -6) || (e.wheel.y < 0 && binds_[B_NEXTW] == -7)) dir = 1;
+                else if ((e.wheel.y < 0 && binds_[B_NEXTW] == -6) || (e.wheel.y > 0 && binds_[B_NEXTW] == -7)) dir = -1;
+                if (binds_[B_NEXTW] != -6 && binds_[B_NEXTW] != -7) step = dir;
+                else step = dir;
+                for (int i = 1; i <= WP_COUNT; ++i) { int w = ((wishWeapon_ + step * i) % WP_COUNT + WP_COUNT) % WP_COUNT; if (mask & (1 << w)) { wishWeapon_ = w; break; } }
             }
             break;
         default: break;
@@ -414,6 +483,33 @@ void GameApp::handleEvent(const SDL_Event& e) {
 }
 
 void GameApp::handleKey(SDL_Scancode sc, bool down, bool repeat) {
+    // Binding capture owns the first non-repeat key, including keys normally used by menus/global shortcuts.
+    if (menuOpen_ && menu_.waitingForBind()) {
+        if (!down || repeat) return;
+        if (sc == SDL_SCANCODE_ESCAPE) menu_.keyBack();
+        else if (sc == SDL_SCANCODE_BACKSPACE || sc == SDL_SCANCODE_DELETE) {
+            menu_.captureBind("");
+            setStatus("CONTROL CLEARED");
+        } else {
+            const char* raw = SDL_GetScancodeName(sc);
+            if (sc != SDL_SCANCODE_UNKNOWN && raw && *raw && parseBinding(raw) > 0) {
+                menu_.captureBind(raw);
+                // Clear a duplicate assignment so the new binding has one unambiguous owner.
+                std::string key(raw);
+                bool duplicate = false;
+                for (int b = 0; b < B_COUNT; ++b) {
+                    if (cfg_.getString(kBindCvars[b]) == key && kBindCvars[b] != menu_.top()->items[(size_t)menu_.top()->selected].cvar) {
+                        cfg_.set(kBindCvars[b], "");
+                        duplicate = true;
+                    }
+                }
+                applyAll();
+                saveConfig();
+                if (duplicate) setStatus("DUPLICATE BINDING CLEARED");
+            }
+        }
+        return;
+    }
     // global keys
     if (down && !repeat) {
         if (sc == SDL_SCANCODE_F11) {
@@ -466,7 +562,8 @@ void GameApp::handleKey(SDL_Scancode sc, bool down, bool repeat) {
             case SDL_SCANCODE_RIGHT: menu_.keyRight(); break;
             case SDL_SCANCODE_RETURN:
             case SDL_SCANCODE_KP_ENTER: menu_.keyEnter(); break;
-            case SDL_SCANCODE_BACKSPACE: menu_.keyBackspace(); break;
+            case SDL_SCANCODE_BACKSPACE:
+            case SDL_SCANCODE_DELETE: menu_.keyBackspace(); break;
             case SDL_SCANCODE_ESCAPE:
                 if (!repeat) {
                     if (!wasEditing && state_ == AppState::InGame && menu_.depth() <= 1) closeMenu();
@@ -494,13 +591,15 @@ void GameApp::handleKey(SDL_Scancode sc, bool down, bool repeat) {
             return;
         }
         if (state_ != AppState::InGame) return;
-        if (sc == binds_[B_SCORES]) showScores_ = down;
+        if ((int)sc == binds_[B_SCORES]) showScores_ = down;
         if (!down || repeat) return;
         uint8_t mask = session_.lastSnapshot().weaponMask;
-        if (sc == binds_[B_W1]) wishWeapon_ = WP_NOISE;
-        if (sc == binds_[B_W2] && (mask & (1 << WP_LAUNCHER))) wishWeapon_ = WP_LAUNCHER;
-        if (sc == binds_[B_W3] && (mask & (1 << WP_RIFLE))) wishWeapon_ = WP_RIFLE;
-        if (sc == binds_[B_NEXTW]) {
+        if ((int)sc == binds_[B_W1]) wishWeapon_ = WP_NOISE;
+        if ((int)sc == binds_[B_W2] && (mask & (1 << WP_LAUNCHER))) wishWeapon_ = WP_LAUNCHER;
+        if ((int)sc == binds_[B_W3] && (mask & (1 << WP_RIFLE))) wishWeapon_ = WP_RIFLE;
+        if ((int)sc == binds_[B_W4] && (mask & (1 << WP_STATIC_RIFLE))) wishWeapon_ = WP_STATIC_RIFLE;
+        if ((int)sc == binds_[B_W5] && (mask & (1 << WP_CUTTER))) wishWeapon_ = WP_CUTTER;
+        if ((int)sc == binds_[B_NEXTW]) {
             for (int i = 1; i <= WP_COUNT; ++i) {
                 int w = (wishWeapon_ + i) % WP_COUNT;
                 if (mask & (1 << w)) {
@@ -509,7 +608,7 @@ void GameApp::handleKey(SDL_Scancode sc, bool down, bool repeat) {
                 }
             }
         }
-        if (sc == binds_[B_CHAT] && kind_ != SessionKind::SinglePlayer) {
+        if ((int)sc == binds_[B_CHAT] && kind_ != SessionKind::SinglePlayer) {
             chatting_ = true;
             chatBuf_.clear();
             SDL_StartTextInput(window_);
@@ -525,16 +624,24 @@ InputSample GameApp::gatherInput() {
     in.yaw = yaw_;
     in.pitch = pitch_;
     in.weapon = (uint8_t)wishWeapon_;
-    if (state_ != AppState::InGame || menuOpen_ || chatting_ || !focused_) return in;
+    if (state_ != AppState::InGame || menuOpen_ || chatting_ || !focused_) { wheelPulse_ = 0; return in; }
     const bool* k = SDL_GetKeyboardState(nullptr);
-    auto held = [&](Bind b) { return binds_[b] != SDL_SCANCODE_UNKNOWN && k[binds_[b]]; };
+    auto held = [&](Bind b) {
+        int bind = binds_[b];
+        if (bind > 0) return k[bind] != 0;
+        if (bind == -6 || bind == -7) return bind == wheelPulse_;
+        if (bind >= -5 && bind <= -1) {
+            SDL_MouseButtonFlags mb = SDL_GetMouseState(nullptr, nullptr);
+            return (mb & (1u << (unsigned)(-bind - 1))) != 0;
+        }
+        return false;
+    };
     in.forward = (held(B_FORWARD) ? 1.0f : 0.0f) - (held(B_BACK) ? 1.0f : 0.0f);
     in.right = (held(B_RIGHT) ? 1.0f : 0.0f) - (held(B_LEFT) ? 1.0f : 0.0f);
-    if (held(B_JUMP)) in.buttons |= BTN_JUMP;
     if (held(B_CROUCH)) in.buttons |= BTN_CROUCH;
-    SDL_MouseButtonFlags mb = SDL_GetMouseState(nullptr, nullptr);
-    if ((mb & SDL_BUTTON_LMASK) || held(B_FIRE)) in.buttons |= BTN_ATTACK;
-    if (mb & SDL_BUTTON_RMASK) in.buttons |= BTN_JUMP;  // classic right-click jump
+    if (held(B_FIRE)) in.buttons |= BTN_ATTACK;
+    if (held(B_JUMP) || held(B_ALTJUMP)) in.buttons |= BTN_JUMP;
+    wheelPulse_ = 0;
     return in;
 }
 
@@ -563,6 +670,7 @@ void GameApp::endSession(const std::string& reason) {
     chatting_ = false;
     showScores_ = false;
     view_.reset();
+    appliedAimRecoil_ = 0;
     if (attractMap_ && renderer_.map() != attractMap_.get()) {
         renderLoading("RETURNING TO THE LOBBY", "PLEASE REMAIN SEATED", 0.6f);
         renderer_.setMap(attractMap_);
@@ -577,6 +685,7 @@ void GameApp::endSession(const std::string& reason) {
 void GameApp::beginConnect(const std::string& host, uint16_t port) {
     std::string err;
     view_.reset();
+    appliedAimRecoil_ = 0;
     std::string name = sanitizeName(cfg_.getString("cl_name", "VIEWER"));
     if (name.empty()) name = "VIEWER";
     session_.timeoutSec = kind_ == SessionKind::SinglePlayer ? 10.0f : 3.0f;
@@ -736,6 +845,7 @@ void GameApp::updateSession(double dt) {
 // ------------------------------------------------------------------------------------ frame
 
 void GameApp::frame(double dt) {
+    frameDt_ = (float)dt;
     time_ += dt;
     menu_.statusAge += (float)dt;
     ui_.time = (float)time_;
@@ -883,7 +993,14 @@ void GameApp::renderLoading(const std::string& title, const std::string& detail,
 void GameApp::renderGame(float t) {
     SceneView v;
     float aspect = (float)winW_ / std::max(1, winH_);
-    view_.update((float)std::min(0.1, 1.0 / std::max(1.0f, fps_ > 0 ? fps_ : 60.0f)), t, session_, yaw_, pitch_, wishWeapon_);
+    view_.update(frameDt_, t, session_, yaw_, pitch_, wishWeapon_);
+    if (!debugMuzzleDone_ && debugMuzzleAt_ >= 0 && time_ >= debugMuzzleAt_) {
+        view_.debugMuzzleFlash();
+        debugMuzzleDone_ = true;
+    }
+    float recoilDelta = view_.aimPitchOffset() - appliedAimRecoil_;
+    pitch_ = clampf(pitch_ + recoilDelta, -89.0f, 89.0f);
+    appliedAimRecoil_ = view_.aimPitchOffset();
     view_.buildScene(v, session_, yaw_, pitch_, t, aspect);
     renderer_.renderScene(v);
     PostFrameFx fx = view_.frameFx(session_);
@@ -1171,7 +1288,7 @@ std::shared_ptr<MenuPage> GameApp::settingsPage() {
     p->subtitle = "SETTINGS ARE SAVED TO " + fsUserDir() + "/client.cfg";
     p->items = {
         action("VIDEO", [this] { menu_.push(videoPage()); }),
-        action("SIGNAL EFFECTS", [this] { menu_.push(effectsPage()); }, "CRT, VHS, NOISE, ABERRATION... EACH SEPARATELY"),
+        action("SIGNAL EFFECTS", [this] { menu_.push(effectsPage()); }, "VHS, NOISE, DISTORTION... EACH SEPARATELY"),
         action("AUDIO", [this] { menu_.push(audioPage()); }),
         action("CONTROLS", [this] { menu_.push(controlsPage()); }),
     };
@@ -1228,22 +1345,16 @@ std::shared_ptr<MenuPage> GameApp::effectsPage() {
         slider("  AMOUNT", "fx_distortion_amount", 0, 1, 0.05f, 2, apply),
         toggle("FRAME PERSISTENCE", "fx_persistence", apply, "PHOSPHOR GHOSTING"),
         slider("  AMOUNT", "fx_persistence_amount", 0, 0.9f, 0.05f, 2, apply),
-        toggle("CRT", "fx_crt", apply, "MASTER SWITCH FOR THE TUBE STAGE"),
-        slider("  SCANLINES", "fx_scanlines", 0, 1, 0.05f, 2, apply),
-        toggle("  CURVATURE", "fx_curvature", apply),
-        toggle("  INTERLACING", "fx_interlace", apply),
-        slider("  VIGNETTE", "fx_vignette", 0, 1, 0.1f, 1, apply),
         spacer(),
         action("ALL EFFECTS OFF (CLEAN FEED)",
                [this] {
-                   for (const char* k : {"fx_grade", "fx_chroma", "fx_vhs", "fx_noise", "fx_distortion", "fx_persistence", "fx_crt"})
+                   for (const char* k : {"fx_grade", "fx_chroma", "fx_vhs", "fx_noise", "fx_distortion", "fx_persistence"})
                        cfg_.setBool(k, false);
                    applyAll();
                }),
         action("RESTORE BROADCAST DEFAULTS",
                [this] {
-                   for (const char* k : {"fx_grade", "fx_chroma", "fx_vhs", "fx_noise", "fx_distortion", "fx_persistence", "fx_crt",
-                                         "fx_curvature", "fx_interlace"})
+                   for (const char* k : {"fx_grade", "fx_chroma", "fx_vhs", "fx_noise", "fx_distortion", "fx_persistence"})
                        cfg_.setBool(k, true);
                    applyAll();
                }),
@@ -1273,7 +1384,7 @@ std::shared_ptr<MenuPage> GameApp::controlsPage() {
     auto p = std::make_shared<MenuPage>();
     p->title = "CONTROLS";
     p->pageNumber = "P440";
-    p->subtitle = "KEY NAMES USE SDL SCANCODE NAMES (E.G. 'W', 'SPACE', 'LEFT SHIFT').";
+    p->subtitle = "CLICK / ENTER TO CAPTURE A KEY, MOUSE BUTTON OR WHEEL INPUT. ESC CANCELS.";
     auto apply = [this] { applyAll(); };
     p->items = {
         slider("MOUSE SENSITIVITY", "cl_sensitivity", 0.2f, 10.0f, 0.1f, 1, nullptr),
@@ -1285,11 +1396,32 @@ std::shared_ptr<MenuPage> GameApp::controlsPage() {
         spacer(),
     };
     for (int b = 0; b < B_COUNT; ++b) {
-        MenuItem it = textField(kBindLabels[b], kBindCvars[b], 20, "", "ENTER, TYPE THE KEY NAME, ENTER");
-        it.onChange = apply;
+        MenuItem it;
+        it.kind = MenuItemKind::Bind;
+        it.label = kBindLabels[b];
+        it.cvar = kBindCvars[b];
+        it.help = "ENTER / CLICK TO LISTEN. BACKSPACE CLEARS THIS CONTROL.";
+        it.dynamicValue = [this, b] {
+            std::string stored = cfg_.getString(kBindCvars[b]);
+            int binding = parseBinding(stored);
+            if (binding <= 0) return stored.empty() ? "[ UNBOUND ]" : "[ " + stored + " ]";
+            SDL_Keycode key = SDL_GetKeyFromScancode((SDL_Scancode)binding, SDL_KMOD_NONE, false);
+            const char* name = SDL_GetKeyName(key);
+            std::string shown = name ? name : "";
+            bool ascii = !shown.empty();
+            for (unsigned char c : shown) ascii &= c >= 32 && c <= 126;
+            if (!ascii) shown = stored;
+            return "[ " + shown + " ]";
+        };
+        it.onChange = [this] { applyAll(); saveConfig(); };
         p->items.push_back(it);
     }
-    p->items.push_back(label("MOUSE1 FIRE  MOUSE2 JUMP  WHEEL WEAPONS  HOLD JUMP TO BUNNY-HOP"));
+    p->items.push_back(action("RESET TO DEFAULTS", [this, apply] {
+        for (int b = 0; b < B_COUNT; ++b) cfg_.set(kBindCvars[b], kBindDefaults[b]);
+        cfg_.set("bind_jump_mouse", "Mouse 2");
+        apply(); saveConfig(); setStatus("CONTROLS RESET");
+    }));
+    p->items.push_back(label("HOLD JUMP TO BUNNY-HOP. INPUTS ARE USER ASSIGNABLE."));
     return p;
 }
 
