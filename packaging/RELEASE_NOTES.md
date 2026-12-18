@@ -2,8 +2,9 @@
 
 ### New in 1.2.0
 - Renamed the game identity to SLOPARENA, with a black menu backdrop and a compact Windows-era server-browser interface.
-- Added Xbox-compatible SDL gamepad support with analog movement/look, triggers, menu navigation and weapon cycling. Right-click / LT aims the Noise Carbine through its built-in red-dot sight.
+- Added Xbox-compatible SDL gamepad support with analog movement/look, triggers, menu navigation and weapon cycling. Right-click / LT aims the Noise Carbine through its open red-dot sight.
 - The armament panel now lists only weapons currently carried.
+- Refined the Noise Carbine optic: an open hood, blended clear lens, centered red aiming point and roughly 2× ADS zoom.
 - Added two original AK-inspired automatic weapons: STATIC RIFLE and SHORTWAVE CARBINE, with
   procedural models, pickups, ammunition, bot preferences and appearances on both arenas.
 - Added layered firearm synthesis, one-shot muzzle effects, casings, impact sparks, weapon kick and

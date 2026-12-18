@@ -161,7 +161,7 @@ void GameApp::saveConfig() {
     Config out;
     for (const auto& [k, v] : cfg_.all()) {
         // launch-only / automation arguments are never persisted
-        static const char* kTransient[] = {"autostart", "connect", "attract_spawn", "attract_cam", "screenshot", "screenshot_at", "quit_after", "debug_muzzle_at", "log", "log_debug", "data", "config"};
+        static const char* kTransient[] = {"autostart", "connect", "attract_spawn", "attract_cam", "screenshot", "screenshot_at", "quit_after", "debug_muzzle_at", "debug_ads", "log", "log_debug", "data", "config"};
         if (std::find(std::begin(kTransient), std::end(kTransient), k) != std::end(kTransient)) continue;
         // a command-line override that was not changed in the menus applies to this run only
         if (argCfg_.has(k) && argCfg_.getString(k) == v) {
@@ -1076,7 +1076,8 @@ void GameApp::renderLoading(const std::string& title, const std::string& detail,
 void GameApp::renderGame(float t) {
     SceneView v;
     float aspect = (float)winW_ / std::max(1, winH_);
-    bool ads = bindingDown(binds_[B_ADS]) || (gamepad_ && SDL_GetGamepadAxis(gamepad_, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 10000);
+    bool ads = cfg_.getBool("debug_ads") || bindingDown(binds_[B_ADS]) ||
+               (gamepad_ && SDL_GetGamepadAxis(gamepad_, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 10000);
     view_.update(frameDt_, t, session_, yaw_, pitch_, wishWeapon_, ads);
     if (!debugMuzzleDone_ && debugMuzzleAt_ >= 0 && time_ >= debugMuzzleAt_) {
         view_.debugMuzzleFlash();
@@ -1101,6 +1102,7 @@ void GameApp::renderGame(float t) {
     h.showScores = showScores_;
     h.netGraph = cfg_.getBool("cl_netgraph", true);
     h.crosshair = ads && session_.lastSnapshot().weapon == WP_NOISE ? 0 : cfg_.getInt("cl_crosshair", 1);
+    h.redDotAim = ads && session_.lastSnapshot().weapon == WP_NOISE ? 1.0f : 0.0f;
     h.chatting = chatting_;
     h.chatInput = chatBuf_;
     h.shaderError = renderer_.shaders.lastError().substr(0, 160);

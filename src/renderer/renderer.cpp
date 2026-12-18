@@ -208,6 +208,23 @@ void Renderer::drawViewModel(const SceneView& v) {
              Mat4::scale({0.85f, 0.85f, 0.85f});
     Vec3 light = world.lightAt(c.pos, styles_) + Vec3{1, 0.9f, 0.6f} * v.vm.flash;
     drawModel(*s, models.get(ModelLibrary::weaponModel(v.vm.weapon)), m, light, {1, 1, 1}, 0, 0, 0);
+    if (v.vm.weapon == WP_NOISE && v.vm.ads > 0.01f) {
+        // Blend a faint glass pane into the open sight hood; the red emitter remains visible
+        // through it. It is viewmodel-only and uses the existing model program.
+        glDisable(GL_DEPTH_TEST);
+        glDepthMask(GL_FALSE);
+        glDisable(GL_CULL_FACE);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        s->set("uAlpha", 0.25f * v.vm.ads);
+        Mat4 lens = m * Mat4::translate({4.35f, 5.0f, 0});
+        drawModel(*s, models.get(MDL_WEAPON_REFLEX_LENS), lens, light, {1, 1, 1}, 0, 0, 0);
+        s->set("uAlpha", 1.0f);
+        glDisable(GL_BLEND);
+        glEnable(GL_CULL_FACE);
+        glDepthMask(GL_TRUE);
+        glEnable(GL_DEPTH_TEST);
+    }
     if (v.vm.weapon == WP_STATIC_RIFLE || v.vm.weapon == WP_CUTTER) {
         Mat4 bolt = m * Mat4::translate({2.0f - std::min(v.vm.kick, 1.8f) * 3.0f, 4.1f, 0});
         drawModel(*s, models.get(MDL_WEAPON_BOLT), bolt, light, {1, 1, 1}, 0, 0, 0);

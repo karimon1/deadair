@@ -38,11 +38,11 @@ Requirements and installation steps for other distributions are in
 | Input | Action |
 |---|---|
 | Mouse | look |
-| Xbox controller | left stick move, right stick look, A jump, B crouch, RT fire, LT aim, bumpers change weapon, Start menu |
+| Xbox controller | left stick move, right stick look, A jump, B crouch, RT fire, LT red-dot zoom, bumpers change weapon, Start menu |
 | W A S D | move |
 | Space | jump. Hold to bunny-hop: speed is kept on landing |
 | Left Ctrl | crouch |
-| Mouse1 / Mouse2 | fire / aim with Noise Carbine |
+| Mouse1 / Mouse2 | fire / red-dot zoom with Noise Carbine |
 | 1 2 3 4 5, wheel, Q | five weapons, or cycle with wheel / Q |
 | Tab | roster (scoreboard) |
 | T | chat (multiplayer) |
@@ -61,6 +61,9 @@ half self-damage).
 - **BROADCAST RIFLE:** an instant beam (80 damage) with a long refire.
 - **STATIC RIFLE:** a full-length, wood-furnished automatic rifle (15 damage, about 600 RPM).
 - **SHORTWAVE CARBINE:** a compact, faster automatic weapon with more burst spread.
+
+Hold Mouse2 (or Xbox LT) with the Noise Carbine to look through its open, clear-lens red dot.
+The view zooms in and the red aiming point stays centered; other weapons do not use this optic.
 
 Open **Settings → Controls** and click or select a binding to capture a key, mouse button or
 wheel direction. The new assignment is saved as soon as it is captured; Escape cancels, and

@@ -134,7 +134,13 @@ void drawHud(UIDraw& ui, const HudData& d, float t) {
         // ---- crosshair
         float cx = W / 2, cy = H / 2;
         Vec4 cc = d.crosshairColor;
-        switch (d.crosshair) {
+        if (d.redDotAim > 0.01f) {
+            Vec4 dotOuter{0.02f, 0.02f, 0.02f, 0.82f * d.redDotAim};
+            Vec4 dotRed{1.0f, 0.08f, 0.045f, d.redDotAim};
+            ui.rect(cx - 4 * s, cy - 4 * s, 8 * s, 8 * s, dotOuter);
+            ui.rect(cx - 2 * s, cy - 2 * s, 4 * s, 4 * s, dotRed);
+            ui.rect(cx - 1 * s, cy - 1 * s, 2 * s, 2 * s, {1.0f, 0.45f, 0.30f, d.redDotAim});
+        } else switch (d.crosshair) {
             case 0: break;
             case 1:
                 ui.rect(cx - 9 * s, cy - 1, 6 * s, 2, cc);

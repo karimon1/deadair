@@ -22,9 +22,14 @@ void buildWeapon(int w, MeshBuilder& m) {
             // Compact, original reflex sight; glowing dot sits on the aim line.
             m.setColor({0.09f, 0.09f, 0.08f});
             m.box({2, 4.1f, -1.4f}, {7, 4.8f, 1.4f});
-            m.cylinderX({5.5f, 5.0f, 0}, 1.1f, 2.4f, 8);
+            // Open circular hood: twelve radial bars leave a clear line of sight.
+            for (int i = 0; i < 12; ++i) {
+                m.setTransform(Mat4::translate({5.5f, 5.0f, 0}) * Mat4::rotateX(i * 30.0f));
+                m.box({-1.2f, 0.91f, -0.30f}, {1.2f, 1.24f, 0.30f});
+            }
+            m.setTransform(Mat4::identity());
             m.setColor({1.0f, 0.08f, 0.04f});
-            m.sphere({4.5f, 5.0f, 0}, 0.45f, 6, 5);
+            m.sphere({4.50f, 5.0f, 0}, 0.16f, 8, 8);
             break;
         case WP_LAUNCHER:
             m.setColor({0.55f, 0.45f, 0.15f});
@@ -137,6 +142,20 @@ void ModelLibrary::build() {
         buildWeapon(w, m);
         models_[MDL_WEAPON_NOISE + w].upload(m);
     }
+    // Faint cyan procedural glass disk, drawn blended over the reflex aperture while aiming.
+    m = MeshBuilder{};
+    m.setColor({0.30f, 0.80f, 0.82f});
+    constexpr int lensSegments = 32;
+    constexpr float lensRadius = 0.90f;
+    for (int i = 0; i < lensSegments; ++i) {
+        float a0 = 2.0f * kPi * i / lensSegments;
+        float a1 = 2.0f * kPi * (i + 1) / lensSegments;
+        Vec3 center{0, 0, 0};
+        Vec3 p0{0, std::cos(a0) * lensRadius, std::sin(a0) * lensRadius};
+        Vec3 p1{0, std::cos(a1) * lensRadius, std::sin(a1) * lensRadius};
+        m.tri(center, p1, p0);
+    }
+    models_[MDL_WEAPON_REFLEX_LENS].upload(m);
     m = MeshBuilder{};
     m.setColor({1.0f, 0.55f, 0.12f}, 0.5f);
     m.tri({0, 0, 0}, {8, 3.8f, 0}, {14, 0, 0});

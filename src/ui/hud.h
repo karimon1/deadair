@@ -53,6 +53,7 @@ struct HudData {
     float damageDir = 0;
     float speed = 0;
     int crosshair = 1;
+    float redDotAim = 0.0f;
     Vec4 crosshairColor{0.6f, 1.0f, 0.6f, 0.9f};
     std::deque<KillFeedEntry>* killFeed = nullptr;
     std::deque<std::pair<std::string, float>>* chat = nullptr;

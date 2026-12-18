@@ -437,7 +437,7 @@ void GameView::buildScene(SceneView& v, ClientSession& s, float yaw, float pitch
     rollSmooth_ += (rollTarget - rollSmooth_) * 0.15f;
     cam.roll = rollSmooth_;
     float fov = clampf(cfg_->getFloat("cl_fov", 100.0f), 60.0f, 130.0f);
-    if (lastWeaponShown_ == WP_NOISE) fov += (68.0f - fov) * ads_;
+    if (lastWeaponShown_ == WP_NOISE) fov += (50.0f - fov) * ads_;
     cam.fovY = Camera::vfovFromHfov43(fov);
     cam.aspect = aspect;
     (void)bob;
