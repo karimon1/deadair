@@ -159,22 +159,30 @@ bool WorldRenderer::build(std::shared_ptr<MapData> map, float subdivision) {
             if (w.empty()) continue;
             const Vec3 n = brush.planes[pi].plane.normal;
             int mat = n.y > 0.7f ? def.matTop : (n.y < -0.7f ? def.matBottom : def.matSide);
-            // cull faces buried inside other solid visible brushes
-            Vec3 c{};
-            for (const Vec3& v : w) c += v;
-            c = c / (float)w.size();
-            bool buried = false;
-            Vec3 probeP = c + n * 1.0f;
-            for (size_t oj = 0; oj < cw.brushes().size() && !buried; ++oj) {
-                if (oj == bi) continue;
-                const Brush& o = cw.brushes()[oj];
-                if (!(o.contents & CONTENTS_SOLID) || !map_->brushDefs[oj].visible) continue;
-                if (!o.bounds.contains(probeP)) continue;
-                bool inside = true;
-                for (const BrushPlane& op : o.planes)
-                    if (dot(op.plane.normal, probeP) - op.plane.dist > -0.01f) { inside = false; break; }
-                buried = inside;
-            }
+            // cull faces (and below, face pieces) buried inside another solid visible brush. A polygon
+            // is buried only when ALL its corners sit inside one convex brush, which by convexity
+            // means the whole polygon does: testing just the centre wrongly hid entire floors whose
+            // middle happened to be under a pillar or crate.
+            auto buriedPoly = [&](const Poly& poly) {
+                AABB pb;
+                for (const Vec3& v : poly) pb.add(v + n * 1.0f);
+                for (size_t oj = 0; oj < cw.brushes().size(); ++oj) {
+                    if (oj == bi) continue;
+                    const Brush& o = cw.brushes()[oj];
+                    if (!(o.contents & CONTENTS_SOLID) || !map_->brushDefs[oj].visible) continue;
+                    if (!o.bounds.contains(pb.mins) || !o.bounds.contains(pb.maxs)) continue;
+                    bool inside = true;
+                    for (const Vec3& v : poly) {
+                        Vec3 pp = v + n * 1.0f;
+                        for (const BrushPlane& op : o.planes)
+                            if (dot(op.plane.normal, pp) - op.plane.dist > 0.01f) { inside = false; break; }
+                        if (!inside) break;
+                    }
+                    if (inside) return true;
+                }
+                return false;
+            };
+            bool buried = buriedPoly(w);
             if (buried) { ++culled; continue; }
             ++faces;
 
@@ -194,6 +202,7 @@ bool WorldRenderer::build(std::shared_ptr<MapData> map, float subdivision) {
             subdivide(w, a1, subdivision, strips);
             for (const Poly& s : strips) subdivide(s, a2, subdivision, pieces);
             for (const Poly& piece : pieces) {
+                if (buriedPoly(piece)) continue;
                 Vec3 pc{};
                 for (const Vec3& v : piece) pc += v;
                 pc = pc / (float)piece.size();

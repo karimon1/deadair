@@ -136,7 +136,7 @@ bandwidth, packet loss, snapshot rate and prediction error.
 | `src/utilities` | small standalone helpers (PNG encoder) |
 | `include/deadair` | public headers (version) |
 | `shaders/` | modular GLSL: `common/` includes, `world/`, `fx/`, `ui/`, `post/` |
-| `maps/` | arenas (`.dam` text format) |
+| `maps/` | arenas (`.dam` text format): `sublevel9`, `longwave` |
 | `assets/` | generated models and the bundled font (DejaVu Sans Mono, see its LICENSE) |
 | `config/` | example client/server configuration |
 | `tests/` | test suite, shader validation, multi-process multiplayer test |

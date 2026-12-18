@@ -146,7 +146,7 @@ void GameApp::saveConfig() {
     Config out;
     for (const auto& [k, v] : cfg_.all()) {
         // launch-only / automation arguments are never persisted
-        static const char* kTransient[] = {"autostart", "connect", "screenshot", "screenshot_at", "quit_after", "log", "log_debug", "data", "config"};
+        static const char* kTransient[] = {"autostart", "connect", "attract_spawn", "attract_cam", "screenshot", "screenshot_at", "quit_after", "log", "log_debug", "data", "config"};
         if (std::find(std::begin(kTransient), std::end(kTransient), k) != std::end(kTransient)) continue;
         // a command-line override that was not changed in the menus applies to this run only
         if (argCfg_.has(k) && argCfg_.getString(k) == v) {
@@ -345,6 +345,8 @@ void GameApp::updateMouseCapture() {
 }
 
 void GameApp::handleEvent(const SDL_Event& e) {
+    // dev capture mode (--attract_spawn=N): the tour runs untouched by keyboard/mouse input
+    if ((cfg_.has("attract_spawn") || cfg_.has("attract_cam")) && e.type != SDL_EVENT_QUIT && e.type != SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) return;
     switch (e.type) {
         case SDL_EVENT_QUIT: running_ = false; break;
         case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
@@ -754,7 +756,7 @@ void GameApp::frame(double dt) {
         bootTime_ += (float)dt;
         if (bootTime_ > 4.5f) {
             state_ = AppState::Menu;
-            if (kind_ == SessionKind::None) openMainMenu();
+            if (kind_ == SessionKind::None && !cfg_.has("attract_spawn") && !cfg_.has("attract_cam")) openMainMenu();  // capture mode: no menu
         }
     }
 
@@ -787,7 +789,7 @@ void GameApp::renderAttract(float t) {
     v.time = t;
     if (attractMap_ && !attractMap_->spawns.empty()) {
         size_t n = attractMap_->spawns.size();
-        float seg = t / 12.0f;
+        float seg = t / 12.0f + (float)cfg_.getInt("attract_spawn", 0);  // dev: start the tour at spawn N
         size_t i = (size_t)seg % n, j = (i + 1) % n;
         float k = seg - std::floor(seg);
         k = k * k * (3 - 2 * k);
@@ -796,6 +798,15 @@ void GameApp::renderAttract(float t) {
         float yawA = attractMap_->spawns[i].yaw, yawB = attractMap_->spawns[j].yaw;
         v.cam.yaw = yawA + angleNormalize180(yawB - yawA) * k + std::sin(t * 0.2f) * 20.0f;
         v.cam.pitch = -8.0f + std::sin(t * 0.13f) * 6.0f;
+    }
+    // dev: fixed camera "x,y,z,yaw,pitch" for map screenshots
+    if (std::string fc = cfg_.getString("attract_cam"); !fc.empty()) {
+        float cx, cy, cz, cyaw, cpitch;
+        if (std::sscanf(fc.c_str(), "%f,%f,%f,%f,%f", &cx, &cy, &cz, &cyaw, &cpitch) == 5) {
+            v.cam.pos = {cx, cy, cz};
+            v.cam.yaw = cyaw;
+            v.cam.pitch = cpitch;
+        }
     }
     v.cam.fovY = Camera::vfovFromHfov43(100.0f);
     v.cam.aspect = (float)winW_ / std::max(1, winH_);

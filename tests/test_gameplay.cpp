@@ -186,3 +186,93 @@ TEST(bots_play_a_match) {
     CHECK(frags >= 3);
     CHECK(visitedCells.size() >= 12);
 }
+
+// ---------------------------------------------------------------- every shipped map
+#include "core/fs.h"
+
+namespace {
+std::vector<std::string> shippedMaps() {
+    std::vector<std::string> names;
+    for (const std::string& f : fsListDir(fsDataPath("maps"), ".dam")) names.push_back(f.substr(0, f.size() - 4));
+    return names;
+}
+}  // namespace
+
+TEST(all_maps_load_with_valid_spawns) {
+    auto names = shippedMaps();
+    CHECK(names.size() >= 2);
+    for (const std::string& n : names) {
+        std::string err;
+        auto m = loadMap(n, err);
+        if (!m) fprintf(stderr, "    %s: %s\n", n.c_str(), err.c_str());
+        CHECK(m != nullptr);
+        if (!m) continue;
+        CHECK(m->spawns.size() >= 8);
+        CHECK(m->items.size() <= 64);
+        for (const MapSpawn& s : m->spawns) {
+            TraceResult tr = m->collision.trace(s.pos, s.pos, kPlayerMins, kPlayerMaxs, MASK_PLAYER);
+            PlayerMove pm;
+            pm.origin = s.pos;
+            UserCmd c;
+            MoveParams p;
+            for (int i = 0; i < 30; ++i) pmove(pm, c, m->collision, p);
+            bool ok = !tr.startSolid && (pm.flags & PMF_ON_GROUND) && std::fabs(pm.origin.y - s.pos.y) < 4.0f;
+            if (!ok) fprintf(stderr, "    %s: bad spawn %.0f %.0f %.0f\n", n.c_str(), s.pos.x, s.pos.y, s.pos.z);
+            CHECK(ok);
+        }
+    }
+}
+
+TEST(all_maps_items_reachable_from_every_spawn_area) {
+    for (const std::string& n : shippedMaps()) {
+        std::string err;
+        auto m = loadMap(n, err);
+        if (!m) continue;
+        NavGraph nav;
+        MoveParams p;
+        nav.build(*m, p);
+        int start = nav.nearestNode(m->spawns[0].pos);
+        CHECK(start >= 0);
+        // every item and every spawn must be connected to the first spawn
+        for (const MapItem& it : m->items) {
+            int node = nav.nearestNode(it.pos, 128.0f);
+            bool ok = node >= 0 && !nav.findPath(start, node).empty();
+            if (!ok) fprintf(stderr, "    %s: item %s at %.0f %.0f %.0f unreachable\n", n.c_str(), itemDef(it.type).mapName,
+                             it.pos.x, it.pos.y, it.pos.z);
+            CHECK(ok);
+        }
+        for (const MapSpawn& s : m->spawns) {
+            int node = nav.nearestNode(s.pos, 128.0f);
+            bool ok = node >= 0 && (node == start || !nav.findPath(node, start).empty());
+            if (!ok) fprintf(stderr, "    %s: spawn %.0f %.0f %.0f cannot reach the rest\n", n.c_str(), s.pos.x, s.pos.y, s.pos.z);
+            CHECK(ok);
+        }
+        fprintf(stderr, "    %s: %zu nav nodes\n", n.c_str(), nav.nodes().size());
+    }
+}
+
+TEST(all_maps_jump_pads_lift_the_player) {
+    for (const std::string& n : shippedMaps()) {
+        std::string err;
+        auto m = loadMap(n, err);
+        if (!m) continue;
+        for (const JumpPad& pad : m->pads) {
+            PlayerMove pm;
+            pm.origin = Vec3{(pad.box.mins.x + pad.box.maxs.x) * 0.5f, pad.box.mins.y + 1.0f, (pad.box.mins.z + pad.box.maxs.z) * 0.5f};
+            pm.flags = PMF_ON_GROUND;
+            UserCmd c;
+            MoveParams p;
+            float start = pm.origin.y;
+            bool launched = false;
+            for (int i = 0; i < 240; ++i) {
+                pmove(pm, c, m->collision, p);
+                if (!(pm.flags & PMF_ON_GROUND)) launched = true;
+                if (launched && (pm.flags & PMF_ON_GROUND) && i > 10) break;
+            }
+            bool ok = launched && (pm.flags & PMF_ON_GROUND) && pm.origin.y > start + 40.0f;
+            if (!ok) fprintf(stderr, "    %s: pad at %.0f %.0f landed at %.0f %.0f %.0f\n", n.c_str(), pm.origin.x, pm.origin.z,
+                             pm.origin.x, pm.origin.y, pm.origin.z);
+            CHECK(ok);
+        }
+    }
+}
