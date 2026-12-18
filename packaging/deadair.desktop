@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=DEAD AIR
+GenericName=Arena Shooter
+Comment=A continuous broadcast from Sublevel 9: fast multiplayer arena combat
+Exec=deadair
+Icon=deadair
+Terminal=false
+Categories=Game;ActionGame;
+Keywords=shooter;arena;multiplayer;fps;

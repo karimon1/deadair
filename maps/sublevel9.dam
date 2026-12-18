@@ -1,0 +1,230 @@
+# DEAD AIR arena: SUBLEVEL 9 // BROADCAST ANNEX
+# Units: ~1 inch. +Y up. Player hull 30x56x30, jump apex ~45, step 18.
+#
+#  Areas:  ATRIUM (center, y 0..576) with sludge pool, suspended MEGA platform (y 192),
+#          U-shaped balconies (y 192) reached by two ramps on the east wall and a jump pad,
+#          STUDIO (north, upper level y 192) open to the atrium,
+#          OFFICE (west, low ceiling) and the SERVICE CORRIDOR (south loop).
+
+name "SUBLEVEL 9 // BROADCAST ANNEX"
+ambient 0.075 0.085 0.065
+fog 0.035 0.05 0.035 0.00085
+sky 0.55 0.75 0.25
+
+# ============================================================ ATRIUM
+# floor around the pool
+box -512 -80 160   512 0 512    concrete/tile_blue
+box -512 -80 -512  512 0 -160   concrete/tile_blue
+box -512 -80 -160  -160 0 160   concrete/tile_blue
+box  160 -80 -160   512 0 160   concrete/tile_blue
+# sludge pool
+box -160 -112 -160  160 -40 160  rust
+box -160 -40 -160   160 -8 160   sludge sludge
+# west wall (door to office)
+box -544 0 -512  -512 576 -96    block/concrete scale=1.5
+box -544 0  96   -512 576 512    block/concrete scale=1.5
+box -544 128 -96 -512 576 96     block/concrete scale=1.5
+box -544 -32 -96  -512 0 96      concrete/tile_blue
+# east wall: block plinth, CRT screen wall above
+box 512 0 -512   544 192 512     block
+box 512 192 -512 544 576 512     crtwall/block
+# north wall (wide opening to studio)
+box -512 0 512  -256 576 544     block/concrete scale=1.5
+box  256 0 512   512 576 544     block/concrete scale=1.5
+box -256 0 512   256 192 544     block/grate
+box -256 384 512 256 576 544     poster/block
+# south wall (door to corridor)
+box -512 0 -544  256 576 -512    block/concrete scale=1.5
+box  384 0 -544  512 576 -512    block/concrete scale=1.5
+box  256 128 -544 384 576 -512   hazard/block
+# ceiling with a skylight
+box -544 576 128   544 608 544   concrete/concrete/ceiling
+box -544 576 -544  544 608 -128  concrete/concrete/ceiling
+box -544 576 -128 -128 608 128   concrete/concrete/ceiling
+box  128 576 -128  544 608 128   concrete/concrete/ceiling
+box -128 576 -128  128 608 128   sky
+# balconies (U shape, open to the east ramps)
+box -512 176 320   512 192 512   rust/grate/ceiling
+box -512 176 -512  512 192 -320  rust/grate/ceiling
+box -512 176 -320 -320 192 320   rust/grate/ceiling
+# balcony railings (jumpable cover)
+box -320 192 320   384 224 328   hazard
+box -320 192 -328  384 224 -320  hazard
+box -328 192 -320 -320 224 -24   hazard
+box -328 192 24   -320 224 320   hazard
+# brutalist columns under the balconies
+box -352 0 320  -320 176 352     block
+box -352 0 -352 -320 176 -320    block
+box  -16 0 320    16 176 352     block
+box  -16 0 -352   16 176 -320    block
+box  336 0 320   368 176 352     block
+box  336 0 -352  368 176 -320    block
+# ramps along the east wall
+wedge 384 0 0    512 192 320   +z  block/concrete
+wedge 384 0 -320 512 192 0     -z  block/concrete
+# suspended MEGA platform + catwalk from the west balcony
+box -96 176 -96   96 192 96    rust/grate/rust
+box -320 176 -24 -96 192 24    rust/grate/rust
+# hanging cables / supports for the platform (visual + collision)
+box -100 192 -100 -92 576 -92  rust
+box  92 192 -100  100 576 -92  rust
+box -100 192 92  -92 576 100   rust
+box  92 192 92   100 576 100   rust
+# jump pad to the platform
+box 208 0 -32  272 4 32        padmat
+pad 208 0 -32  272 24 32  -200 640 0
+# low crates for movement tricks on the ground floor
+box 192 0 256   256 48 320     woodpanel/hazard
+box -256 0 -320 -192 32 -256   woodpanel/hazard
+box -224 0 192  -160 40 256    woodpanel/hazard
+
+# ============================================================ STUDIO (north, upper)
+box -384 128 544  384 192 896  block/carpet
+box -416 192 544 -384 448 928  drywall
+box  384 192 544  416 448 928  drywall
+box -416 192 896  416 448 928  crtwall
+box -416 448 544  416 480 928  ceiling/ceiling/ceiling
+# anchor desk and a riser
+box -128 192 736  128 232 784  woodpanel/woodpanel
+box -384 192 800 -256 224 896  carpet
+box  256 192 800  384 224 896  carpet
+# light panels
+box -192 440 640 -96 448 704   lightpanel
+box   96 440 640  192 448 704  lightpanel
+
+# ============================================================ OFFICE (west)
+box -1056 -32 -416  -544 0 416  concrete/carpet
+box -1056 160 -416  -544 192 416 ceiling
+box -1056 0 -384  -1024 160 384  drywall
+box -1056 0 384   -544 160 416   woodpanel/drywall
+box -1056 0 -416  -832 160 -384  woodpanel/drywall
+box -736 0 -416   -544 160 -384  woodpanel/drywall
+box -832 112 -416 -736 160 -384  drywall
+# cubicle partitions
+box -896 0 -256  -880 64 -64     woodpanel/drywall
+box -896 0 64    -880 64 256     woodpanel/drywall
+box -736 0 -224  -720 64 -112    woodpanel/drywall
+box -736 0 112   -720 64 224     woodpanel/drywall
+box -1024 0 -16  -960 72 16      drywall
+# desks (player clip; rendered as props)
+box -848 0 -224  -784 36 -160    concrete clip
+box -848 0 160   -784 36 224     concrete clip
+box -688 0 -200  -624 36 -136    concrete clip
+# ceiling light panels
+box -960 156 -224 -896 160 -160  lightpanel
+box -960 156 160  -896 160 224   lightpanel
+box -704 156 -32  -640 160 32    lightpanel
+box -704 156 -288 -640 160 -224  lightpanel
+
+# ============================================================ SERVICE CORRIDOR (south loop)
+box -832 -32 -608  -736 0 -416   checker
+box -832 -32 -704  384 0 -608    checker
+box  256 -32 -608  384 0 -512    checker
+box -832 128 -608  -736 160 -416 ceiling
+box -832 128 -704  384 160 -608  ceiling
+box  256 128 -608  384 160 -544  ceiling
+box -864 0 -736  -832 160 -416   tile_green
+box -736 0 -608  -704 160 -416   tile_green
+box -864 0 -736   416 160 -704   tile_green
+box -704 0 -608   224 160 -576   tile_green
+box  224 0 -608   256 160 -544   tile_green
+box  384 0 -736   416 160 -544   tile_green
+box  224 128 -576 256 160 -544   tile_green
+# corridor light strips
+box -800 124 -560 -768 128 -464  lightpanel
+box -640 124 -672 -544 128 -640  lightpanel
+box -320 124 -672 -224 128 -640  lightpanel
+box    0 124 -672   96 128 -640  lightpanel
+box  288 124 -672  352 128 -640  lightpanel
+# bulkhead steps (low cover in the corridor)
+box -448 0 -704 -432 24 -656     hazard
+box  -96 0 -656  -80 24 -608     hazard
+
+# ============================================================ LIGHTS
+# atrium
+light 0 520 0        0.55 0.85 0.35  950  steady
+light -400 420 -400  0.45 0.6 0.95   650  flicker
+light 400 420 400    0.85 0.9 0.45   650  steady
+light 400 420 -400   0.35 0.5 0.9    600  buzz
+light -400 420 400   0.9 0.85 0.5    600  steady
+light -430 150 0     0.8 1.0 0.6     380  buzz
+light 0 150 -430     0.7 0.95 0.55   360  flicker
+light 0 150 430      0.7 0.95 0.55   360  steady
+light 0 -12 0        0.35 1.0 0.2    420  pulse
+light 470 300 0      0.4 0.55 1.0    500  steady
+# studio
+light 0 420 700      0.45 0.55 1.0   650  steady
+light -300 320 850   1.0 0.35 0.6    420  pulse
+light 300 320 850    1.0 0.75 0.3    420  steady
+# office
+light -928 140 -192  1.0 0.95 0.65   380  flicker
+light -928 140 192   1.0 0.95 0.65   380  buzz
+light -672 140 0     0.95 1.0 0.7    360  steady
+light -672 140 -256  0.9 0.9 0.6     320  flicker
+# corridor
+light -784 110 -512  0.75 1.0 0.55   300  flicker
+light -592 110 -656  0.75 1.0 0.55   300  steady
+light -272 110 -656  0.75 1.0 0.55   300  buzz
+light 48 110 -656    0.75 1.0 0.55   300  flicker
+light 320 110 -640   0.6 0.8 1.0     300  steady
+
+# ============================================================ SPAWNS
+spawn -400 1 -200   0
+spawn 320 1 90      180
+spawn -300 1 400    -45
+spawn 300 1 -420    135
+spawn -400 193 450  -30
+spawn 200 193 -420  150
+spawn 0 193 640     -90
+spawn -900 1 300    -45
+spawn -950 1 -300   45
+spawn -600 1 -660   0
+spawn 100 1 -660    180
+spawn -250 193 0    0
+
+# ============================================================ ITEMS
+item mega 0 192 0
+item launcher -960 0 0
+item rifle 0 192 840
+item armor -200 0 -656
+item health -680 0 300
+item health -680 0 -300
+item health 448 0 -448
+item health -448 192 -448
+item health 300 192 700
+item shard -448 192 -100
+item shard -448 192 100
+item shard -800 0 -640
+item ammo_launcher 448 0 448
+item ammo_launcher -800 0 -500
+item ammo_rifle 200 192 440
+item ammo_rifle -300 224 840
+item ammo_noise -400 0 0
+item ammo_noise 128 0 -656
+
+# ============================================================ PROPS (visual)
+prop desk -816 0 -192 90 1
+prop desk -816 0 192 90 1
+prop desk -656 0 -168 0 1
+prop crt -816 36 -200 180 1
+prop crt -816 36 184 180 1
+prop crt -656 36 -168 270 1
+prop chair -780 0 -150 200 1
+prop chair -780 0 150 160 1
+prop cabinet -1008 0 340 0 1
+prop cabinet -1008 0 290 0 1
+prop cabinet -580 0 -360 90 1
+prop cooler -580 0 360 0 1
+prop plant -1000 0 -360 0 1
+prop head -940 0 360 -45 1.4
+prop camera -120 192 620 90 1
+prop camera -200 192 700 60 1
+prop speaker -350 192 600 30 1
+prop speaker 350 192 600 150 1
+prop crt -60 232 760 90 0.8
+prop crt 60 232 760 90 0.8
+prop totem 300 0 150 200 1.6
+prop plant -470 0 250 0 1.2
+prop cabinet 300 0 -690 0 1
+prop cooler -820 0 -690 0 1
+prop speaker 470 192 -460 200 1
