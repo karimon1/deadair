@@ -71,9 +71,13 @@ TEST(net_two_clients_synchronize_gameplay) {
     h.pump(0.5);
 
     GameWorld& w = *h.sv.world();
+    // A fixed open lane: spawns are random and some face a wall within a few steps.
+    w.players()[a.clientId()].pm = PlayerMove{};
+    w.players()[a.clientId()].pm.origin = {-420, 0.5f, 250};
+    h.inputs[0].yaw = -90;
+    h.pump(0.3);
     Vec3 start = w.players()[a.clientId()].pm.origin;
     // ALPHA runs and jumps; BRAVO stands still and watches.
-    h.inputs[0].yaw = w.players()[a.clientId()].yaw;
     h.inputs[0].forward = 1.0f;
     h.inputs[0].buttons = BTN_JUMP;
     h.pump(1.2);
