@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "core/log.h"
 #include "core/rng.h"
 
 namespace da {
@@ -309,6 +310,7 @@ void GameView::handleEvent(const GameEvent& e, ClientSession& s, float time) {
             }
             break;
         case EventType::MatchStart:
+            LOGD("match live");
             a_->play2D(SND_MATCH_START, 0.9f, 1.0f, AudioBus::Ui);
             centerMsg("ON AIR", "THE PROGRAM HAS BEGUN. ALL FRAGS ARE NOW RECORDED.", 3.0f, kCenterRed);
             glitchFx_ = 1.0f;
@@ -369,7 +371,10 @@ void GameView::update(float dt, float time, ClientSession& s, float yaw, float p
     if (wishWeapon != shown || shown != lastWeaponShown_) weaponLower_ = std::min(1.0f, weaponLower_ + dt * 8.0f);
     else weaponLower_ = std::max(0.0f, weaponLower_ - dt * 5.0f);
     if (weaponLower_ >= 0.99f || weaponLower_ <= 0.0f) {
-        if (lastWeaponShown_ != shown) nameAge_ = 0;
+        if (lastWeaponShown_ != shown) {
+            nameAge_ = 0;
+            LOGD("holding %s", weaponDef(shown).name);
+        }
         lastWeaponShown_ = shown;
     }
     nameAge_ += dt;
@@ -377,8 +382,10 @@ void GameView::update(float dt, float time, ClientSession& s, float yaw, float p
     // optic: exponential approach, so the raise takes the same time at any frame rate
     bool aimed = ads && alive && weaponHasOptic(lastWeaponShown_) && shown == lastWeaponShown_ && wishWeapon == shown;
     float adsTarget = aimed ? 1.0f : 0.0f;
+    float adsBefore = ads_;
     ads_ += (adsTarget - ads_) * (1.0f - std::exp(-dt * 16.0f));
     if (std::fabs(adsTarget - ads_) < 0.003f) ads_ = adsTarget;
+    if (ads_ != adsBefore && ads_ == adsTarget) LOGD("optic %s: %s", aimed ? "up" : "down", weaponDef(lastWeaponShown_).name);
     zoom_ = std::pow(weaponDef(lastWeaponShown_).adsZoom, ads_);
 
     auto decay = [&](float& v, float rate) { v = std::max(0.0f, v - dt * rate); };

@@ -22,6 +22,8 @@
 - The weapon list is gone from the HUD. It shows the rounds left, and the weapon's name briefly
   after switching.
 - New firing, impact, hit and headshot sounds, with stronger recoil, flashes and surface impacts.
+- Fixed: "Mouse 2" meant the middle button, so right-click did not aim. Mouse 2 is now the right button
+  and Mouse 3 the middle one. If you had captured either of them in Controls, capture it again.
 - Saved settings from 1.1 that had both jump and aim on Mouse 2 are repaired: jump moves to Left Alt.
 - The installer script adds a `sloparena` command and menu entry.
 

@@ -1,4 +1,4 @@
-// DEAD AIR - mouse-wheel weapon selection, kept free of SDL so it can be tested.
+// DEAD AIR - mouse button numbering and wheel weapon selection, kept free of SDL so it can be tested.
 #pragma once
 
 #include <cmath>
@@ -6,6 +6,10 @@
 #include "gameplay/game_types.h"
 
 namespace da {
+
+// "Mouse N" as players know it: 1 left, 2 right, 3 middle, 4/5 side. SDL numbers the middle button 2
+// and the right button 3. The mapping is its own inverse.
+inline int mouseNumber(int sdlButton) { return sdlButton == 2 ? 3 : (sdlButton == 3 ? 2 : sdlButton); }
 
 constexpr int kBindWheelUp = -6, kBindWheelDown = -7;
 

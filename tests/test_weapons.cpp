@@ -230,6 +230,14 @@ TEST(wheel_changes_weapon_exactly_once) {
     CHECK(wheelWeapon(true, keys, 20, true, WP_SNIPER, all) == WP_SNIPER);  // wheel used for e.g. jump
 }
 
+TEST(mouse_2_is_the_right_button) {
+    const int sdlLeft = 1, sdlMiddle = 2, sdlRight = 3;
+    CHECK(mouseNumber(sdlLeft) == 1);
+    CHECK(mouseNumber(sdlRight) == 2);
+    CHECK(mouseNumber(sdlMiddle) == 3);
+    for (int b = 1; b <= 5; ++b) CHECK(mouseNumber(mouseNumber(b)) == b);
+}
+
 TEST(wheel_notches_accumulate) {
     WheelNotches n;
     CHECK(n.add(1) == 1);

@@ -43,7 +43,7 @@ int parseBinding(const std::string& name) {
     return sc == SDL_SCANCODE_UNKNOWN ? 0 : (int)sc;
 }
 std::string mouseBindingName(uint8_t button) {
-    return button >= SDL_BUTTON_LEFT && button <= SDL_BUTTON_X2 ? "Mouse " + std::to_string((int)button) : "";
+    return button >= SDL_BUTTON_LEFT && button <= SDL_BUTTON_X2 ? "Mouse " + std::to_string(mouseNumber(button)) : "";
 }
 
 // Surreal loading-screen copy. Original text.
@@ -390,7 +390,7 @@ bool GameApp::bindingDown(int binding) const {
     }
     if (binding >= -5 && binding <= -1) {
         SDL_MouseButtonFlags buttons = SDL_GetMouseState(nullptr, nullptr);
-        return (buttons & (1u << (unsigned)(-binding - 1))) != 0;
+        return (buttons & SDL_BUTTON_MASK(mouseNumber(-binding))) != 0;
     }
     return false;
 }
@@ -523,6 +523,7 @@ void GameApp::handleEvent(const SDL_Event& e) {
             }
             break;
         case SDL_EVENT_MOUSE_BUTTON_DOWN:
+            LOGD("mouse %d down (device %u)", mouseNumber(e.button.button), (unsigned)e.button.which);
             if (menuOpen_) {
                 if (menu_.waitingForBind()) {
                     std::string value = mouseBindingName(e.button.button);
@@ -544,15 +545,17 @@ void GameApp::handleEvent(const SDL_Event& e) {
                 float sx = (float)winW_ / std::max(1, ww), sy = (float)winH_ / std::max(1, wh);
                 menu_.mouseClick(e.button.x * sx, e.button.y * sy, e.button.button == SDL_BUTTON_RIGHT);
             } else if (state_ == AppState::InGame && !menuOpen_ && !chatting_) {
-                int pressed = -(int)e.button.button;
+                int pressed = -mouseNumber(e.button.button);
                 pressGameBind(pressed);
                 if (pressed == binds_[B_SCORES]) showScores_ = true;
             }
             break;
         case SDL_EVENT_MOUSE_BUTTON_UP:
-            if (state_ == AppState::InGame && -(int)e.button.button == binds_[B_SCORES]) showScores_ = false;
+            LOGD("mouse %d up (device %u)", mouseNumber(e.button.button), (unsigned)e.button.which);
+            if (state_ == AppState::InGame && -mouseNumber(e.button.button) == binds_[B_SCORES]) showScores_ = false;
             break;
         case SDL_EVENT_MOUSE_WHEEL:
+            LOGD("wheel %.2f (device %u)", e.wheel.y, (unsigned)e.wheel.which);
             if (menuOpen_ && menu_.waitingForBind()) {
                 if (e.wheel.y != 0) {
                     std::string value = e.wheel.y > 0 ? "Wheel Up" : "Wheel Down";
@@ -914,11 +917,14 @@ void GameApp::updateSession(double dt) {
         const SnapshotMsg& sn = session_.lastSnapshot();
         if (sn.weapon != wishWeapon_ && sn.ammo[wishWeapon_] == 0 && sn.ammo[sn.weapon] > 0 && fireHeld()) wishWeapon_ = sn.weapon;
         if (localServer_ && cfg_.has("debug_weapon")) {  // dev (local loop only): hold weapon N, optionally at a fixed view
-            int w = std::clamp(cfg_.getInt("debug_weapon"), 0, WP_COUNT - 1);
+            int held = cfg_.getInt("debug_weapon");  // -1: carry everything, select normally
             Player& me = localServer_->world()->players()[session_.clientId()];
-            me.hasWeapon[w] = true;
-            me.ammo[w] = weaponDef(w).maxAmmo;
-            selectWeapon(w);
+            for (int w = 0; w < WP_COUNT; ++w) {
+                if (held >= 0 && w != held) continue;
+                me.hasWeapon[w] = true;
+                me.ammo[w] = weaponDef(w).maxAmmo;
+            }
+            if (held >= 0) selectWeapon(std::min(held, WP_COUNT - 1));
             float ay, ap;
             if (std::sscanf(cfg_.getString("debug_aim").c_str(), "%f,%f", &ay, &ap) == 2) { yaw_ = ay; pitch_ = ap; }
         }
