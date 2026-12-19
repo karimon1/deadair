@@ -30,7 +30,7 @@ SnapshotMsg sampleSnapshot() {
     s.selfYaw = 45.0f;
     s.health = 87;
     s.armor = 50;
-    s.weapon = WP_RIFLE;
+    s.weapon = WP_SNIPER;
     s.weaponMask = 7;
     s.ammo[0] = 100; s.ammo[1] = 5; s.ammo[2] = 9;
     s.ammo[WP_STATIC_RIFLE] = 73; s.ammo[WP_CUTTER] = 91;
@@ -97,7 +97,7 @@ TEST(input_roundtrip_and_validation) {
         c.pitch = -5.0f;
         c.forward = 127;
         c.right = -127;
-        c.buttons = BTN_JUMP | BTN_ATTACK;
+        c.buttons = BTN_JUMP | BTN_ATTACK | BTN_AIM;
         c.weapon = WP_LAUNCHER;
         c.viewTimeMs = 5000 + i;
         cmds.push_back(c);
@@ -110,6 +110,7 @@ TEST(input_roundtrip_and_validation) {
         CHECK((*d)[3].seq == 104);
         CHECK((*d)[0].right == -127);
         CHECK((*d)[2].weapon == WP_LAUNCHER);
+        CHECK((*d)[2].buttons == (BTN_JUMP | BTN_ATTACK | BTN_AIM));
     }
     // non-increasing sequence numbers
     cmds[2].seq = cmds[1].seq;
@@ -171,12 +172,17 @@ TEST(hello_welcome_roundtrip) {
 }
 
 TEST(events_and_scores_roundtrip) {
-    std::vector<GameEvent> ev = {{EventType::ShotNoise, 1, 2, (int16_t)WP_STATIC_RIFLE, {1, 2, 3}, {4, 5, 6}},
-                                 {EventType::Kill, 1, 2, (int16_t)WP_RIFLE, {0, 0, 0}, {}}};
+    std::vector<GameEvent> ev = {{EventType::Shot, 1, 2, (int16_t)WP_STATIC_RIFLE, {1, 2, 3}, {4, 5, 6}},
+                                 {EventType::Kill, 1, 2, (int16_t)WP_SNIPER, {0, 0, 0}, {}, EVF_HEADSHOT}};
     ByteWriter w;
     writeEvents(w, ev);
     auto d = decode(w, readEvents);
     CHECK(d && d->size() == 2 && (*d)[0].p1 == Vec3(4, 5, 6) && (*d)[0].c == WP_STATIC_RIFLE && (*d)[1].type == EventType::Kill);
+    CHECK(d && (*d)[0].flags == 0 && (*d)[1].flags == EVF_HEADSHOT);
+    ev[0].flags = 0x40;  // unknown flag bits are malformed
+    ByteWriter bad;
+    writeEvents(bad, ev);
+    CHECK(!decode(bad, readEvents).has_value());
 
     ScoresMsg s;
     s.entries.push_back({2, "A", 5, 1, 33, false});

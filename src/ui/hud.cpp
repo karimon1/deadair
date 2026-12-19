@@ -11,6 +11,7 @@ namespace {
 const Vec4 kGreen{0.55f, 1.0f, 0.55f, 1.0f};
 const Vec4 kAmber{1.0f, 0.8f, 0.3f, 1.0f};
 const Vec4 kRed{1.0f, 0.25f, 0.2f, 1.0f};
+const Vec4 kHead{1.0f, 0.92f, 0.35f, 1.0f};
 const Vec4 kWhite{0.95f, 0.95f, 0.9f, 1.0f};
 const Vec4 kDim{0.6f, 0.65f, 0.6f, 0.8f};
 const Vec4 kPanel{0.02f, 0.03f, 0.02f, 0.62f};
@@ -22,6 +23,55 @@ void bar(UIDraw& ui, float x, float y, float w, float h, float frac, const Vec4&
     int segs = (int)(w / 7);
     int lit = (int)(std::clamp(frac, 0.0f, 1.0f) * segs + 0.5f);
     for (int i = 0; i < segs; ++i) ui.rect(x + i * 7 + 1, y + 1, 5, h - 2, i < lit ? c : Vec4{c.x * 0.2f, c.y * 0.2f, c.z * 0.2f, 0.6f});
+}
+
+float ramp(float a, float b, float x) { return std::clamp((x - a) / (b - a), 0.0f, 1.0f); }
+
+// Collimated aiming point: exactly on the screen center, which is the line the server fires along.
+void drawRedDot(UIDraw& ui, float cx, float cy, float s, float aim) {
+    float a = ramp(0.5f, 0.95f, aim);
+    if (a <= 0) return;
+    float r = 2.5f * s;
+    ui.rect(cx - r * 1.8f, cy - r * 0.8f, r * 3.6f, r * 1.6f, {1.0f, 0.1f, 0.05f, 0.28f * a});  // halo
+    ui.rect(cx - r * 0.8f, cy - r * 1.8f, r * 1.6f, r * 3.6f, {1.0f, 0.1f, 0.05f, 0.28f * a});
+    ui.rect(cx - r, cy - r, 2 * r, 2 * r, {1.0f, 0.1f, 0.06f, a});
+    ui.rect(cx - r * 0.4f, cy - r * 0.4f, r * 0.8f, r * 0.8f, {1.0f, 0.65f, 0.5f, a});
+}
+
+// Telescopic sight: a round window cut out of black by horizontal strips, with a fine reticle.
+void drawScope(UIDraw& ui, float W, float H, float s, float aim) {
+    float a = ramp(0.6f, 0.9f, aim);
+    if (a <= 0) return;
+    const float cx = W / 2, cy = H / 2, R = H * 0.46f, step = std::max(2.0f, std::floor(2 * s));
+    const Vec4 black{0, 0, 0, a}, edge{0, 0, 0, 0.45f * a};
+    for (float y = 0; y < H; y += step) {
+        float dy = y + step * 0.5f - cy;
+        float in = R * R - dy * dy, out = (R + 7 * s) * (R + 7 * s) - dy * dy;
+        float hx = in > 0 ? std::sqrt(in) : 0.0f, ox = out > 0 ? std::sqrt(out) : 0.0f;
+        ui.rect(0, y, cx - ox, step, black);
+        ui.rect(cx + ox, y, W - cx - ox, step, black);
+        if (ox > hx) {
+            ui.rect(cx - ox, y, ox - hx, step, edge);
+            ui.rect(cx + hx, y, ox - hx, step, edge);
+        }
+    }
+    const Vec4 line{0.95f, 0.16f, 0.08f, 0.75f * a}, post{0, 0, 0, 0.95f * a};  // lit center, black posts
+    const float gap = 9 * s, thin = std::max(1.0f, s), thick = 4 * s, mid = R * 0.42f;
+    for (float d : {-1.0f, 1.0f}) {
+        auto h = [&](float from, float to, float w, const Vec4& line) { ui.rect(cx + (d > 0 ? from : -to), cy - w / 2, to - from, w, line); };
+        auto v = [&](float from, float to, float w, const Vec4& line) { ui.rect(cx - w / 2, cy + (d > 0 ? from : -to), w, to - from, line); };
+        h(gap, mid, thin, line);
+        h(mid, R, thick, post);
+        v(gap, mid, thin, line);
+        if (d > 0) v(mid, R, thick, post);
+        for (int i = 1; i <= 3; ++i) {  // range marks
+            float o = gap + (mid - gap) * i / 4.0f;
+            ui.rect(cx + d * o - thin / 2, cy - 4 * s, thin, 8 * s, line);
+            if (d > 0) ui.rect(cx - 4 * s, cy + o - thin / 2, 8 * s, thin, line);
+        }
+    }
+    float r = 1.5f * s;
+    ui.rect(cx - r, cy - r, 2 * r, 2 * r, {1.0f, 0.12f, 0.06f, a});
 }
 }  // namespace
 
@@ -35,6 +85,8 @@ std::string formatClock(int ms) {
 void drawHud(UIDraw& ui, const HudData& d, float t) {
     float W = (float)ui.width(), H = (float)ui.height();
     float s = std::clamp(H / 720.0f, 0.75f, 2.0f);  // ui scale
+
+    if (d.alive) drawScope(ui, W, H, s, d.scope);  // under the rest of the HUD
 
     // ---- channel bug, top left
     ui.rect(14 * s, 14 * s, 150 * s, 30 * s, kPanel);
@@ -97,14 +149,13 @@ void drawHud(UIDraw& ui, const HudData& d, float t) {
     // ---- kill feed ("transmission log"), right
     if (d.killFeed) {
         float y = 110 * s;
-        static const char* wnames[] = {"NOISE", "MORTAR", "RIFLE", "STATIC", "SHORT"};
         for (const KillFeedEntry& k : *d.killFeed) {
             float a = std::clamp(5.0f - k.age, 0.0f, 1.0f);
             std::string txt = k.killer.empty() ? (k.victim + "  ::  SIGNAL TERMINATED")
-                                               : (k.killer + "  >>[" + wnames[std::clamp(k.weapon, 0, WP_COUNT - 1)] + "]>>  " + k.victim);
+                                               : (k.killer + "  >>[" + weaponDef(k.weapon).name + (k.headshot ? " / HEAD" : "") + "]>>  " + k.victim);
             float tw = ui.textWidth(txt, 13 * s);
             ui.rect(W - tw - 24 * s, y - 2 * s, tw + 12 * s, 18 * s, alpha(k.involvesMe ? Vec4{0.3f, 0.05f, 0.05f, 0.7f} : kPanel, a));
-            ui.text(W - 18 * s, y, txt, 13 * s, alpha(k.involvesMe ? kAmber : kWhite, a), TXT_RIGHT);
+            ui.text(W - 18 * s, y, txt, 13 * s, alpha(k.headshot ? kHead : (k.involvesMe ? kAmber : kWhite), a), TXT_RIGHT);
             y += 20 * s;
         }
     }
@@ -134,13 +185,9 @@ void drawHud(UIDraw& ui, const HudData& d, float t) {
         // ---- crosshair
         float cx = W / 2, cy = H / 2;
         Vec4 cc = d.crosshairColor;
-        if (d.redDotAim > 0.01f) {
-            Vec4 dotOuter{0.02f, 0.02f, 0.02f, 0.82f * d.redDotAim};
-            Vec4 dotRed{1.0f, 0.08f, 0.045f, d.redDotAim};
-            ui.rect(cx - 4 * s, cy - 4 * s, 8 * s, 8 * s, dotOuter);
-            ui.rect(cx - 2 * s, cy - 2 * s, 4 * s, 4 * s, dotRed);
-            ui.rect(cx - 1 * s, cy - 1 * s, 2 * s, 2 * s, {1.0f, 0.45f, 0.30f, d.redDotAim});
-        } else switch (d.crosshair) {
+        if (d.redDot > 0) drawRedDot(ui, cx, cy, s, d.redDot);
+        cc.w *= 1.0f - ramp(0.0f, 0.4f, std::max(d.redDot, d.scope));  // the optic replaces the crosshair
+        if (cc.w > 0.01f) switch (d.crosshair) {
             case 0: break;
             case 1:
                 ui.rect(cx - 9 * s, cy - 1, 6 * s, 2, cc);
@@ -154,12 +201,13 @@ void drawHud(UIDraw& ui, const HudData& d, float t) {
                 break;
         }
         if (d.hitMarker > 0) {
-            Vec4 hc = alpha(kRed, d.hitMarker);
-            float o = 10 * s + (1 - d.hitMarker) * 6 * s;
-            ui.rect(cx - o - 6 * s, cy - o - 6 * s, 6 * s, 2, hc);
-            ui.rect(cx + o, cy - o - 6 * s, 6 * s, 2, hc);
-            ui.rect(cx - o - 6 * s, cy + o + 4 * s, 6 * s, 2, hc);
-            ui.rect(cx + o, cy + o + 4 * s, 6 * s, 2, hc);
+            // four diagonal ticks; headshots are larger, gold and doubled
+            Vec4 hc = alpha(d.hitMarkerHead ? kHead : kRed, d.hitMarker);
+            float o = (d.hitMarkerHead ? 9 : 7) * s + (1 - d.hitMarker) * 6 * s, px = 2.5f * s;
+            int len = d.hitMarkerHead ? 5 : 3;
+            for (int i = 0; i < len; ++i)
+                for (float sx : {-1.0f, 1.0f})
+                    for (float sy : {-1.0f, 1.0f}) ui.rect(cx + sx * (o + i * px) - px / 2, cy + sy * (o + i * px) - px / 2, px, px, hc);
         }
 
         // ---- vitals, bottom left
@@ -174,27 +222,11 @@ void drawHud(UIDraw& ui, const HudData& d, float t) {
         ui.text(bx + 140 * s, by + 22 * s, std::to_string(d.armor), 36 * s, d.armor > 0 ? kAmber : kDim, TXT_ITALIC);
         bar(ui, bx + 142 * s, by + 70 * s, 112 * s, 10 * s, d.armor / 100.0f, kAmber);
 
-        // ---- armament, bottom right
-        float rx = W - 16 * s;
-        int ownedCount = 0;
-        for (int w = 0; w < WP_COUNT; ++w) if (d.weaponMask & (1 << w)) ++ownedCount;
-        ui.rect(W - 290 * s, by - 6 * s, 280 * s, (74 + ownedCount * 20) * s, kPanel);
-        const WeaponDef& wd = weaponDef(d.weapon);
-        ui.text(rx, by, wd.name, 13 * s, kAmber, TXT_RIGHT);
-        ui.text(rx, by + 12 * s, std::to_string(d.ammo[d.weapon]), 50 * s, d.ammo[d.weapon] == 0 ? kRed : kWhite,
-                TXT_RIGHT | TXT_CHROMA | TXT_ITALIC);
-        float sx = W - 280 * s;
-        int row = 0;
-        for (int w = 0; w < WP_COUNT; ++w) {
-            bool has = d.weaponMask & (1 << w);
-            if (!has) continue;
-            Vec4 c = w == d.weapon ? kGreen : kDim;
-            char buf[32];
-            snprintf(buf, sizeof(buf), "%d %s %d", w + 1, weaponDef(w).shortName, d.ammo[w]);
-            ui.text(sx, by + 18 * s + row * 20 * s, buf, 13 * s, c);
-            if (w == d.weapon) ui.rect(sx - 8 * s, by + 22 * s + row * 20 * s, 4 * s, 10 * s, kGreen);
-            ++row;
-        }
+        // ---- held weapon, bottom right: rounds left, and its name for a moment after drawing it
+        float rx = W - 18 * s;
+        ui.text(rx, H - 40 * s, std::to_string(d.ammo), 22 * s, d.ammo == 0 ? kRed : kWhite, TXT_RIGHT | TXT_SHADOW);
+        float na = std::clamp(2.5f - d.weaponNameAge, 0.0f, 1.0f);
+        if (na > 0) ui.text(rx, H - 58 * s, weaponDef(d.weapon).name, 14 * s, alpha(kAmber, na), TXT_RIGHT | TXT_SHADOW);
     }
 
     if (d.pickupAge < 2.5f) {

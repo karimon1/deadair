@@ -81,6 +81,32 @@ Buf noiseBurst(float dur, float cutoff, float decay, uint32_t seed) {
     }
     return b;
 }
+
+// Layered firearm report: a broadband crack, a falling chest thump, a darker tail from the room and
+// the mechanism cycling. tanh saturation glues the layers and gives the punch its density.
+struct Report {
+    float length, crack, crackDecay, thump, thumpDecay, tail, tailDecay, mech, drive;
+};
+Buf report(const Report& g, uint32_t seed) {
+    Buf b = make(g.length);
+    Rng r(seed);
+    OnePole bright, sub, room;
+    float ph = 0;
+    for (size_t i = 0; i < b.size(); ++i) {
+        float t = tsec(i), n = r.range(-1, 1);
+        float crack = n - sub.process(n, 700.0f);  // high-passed
+        crack = bright.process(crack, g.crack) * env(t, 0.0004f, g.crackDecay) * 1.9f;
+        ph += (g.thump * (1.0f + 2.4f * std::exp(-t / 0.012f))) / kRate;
+        float thump = std::sin(kTau * ph) * env(t, 0.001f, g.thumpDecay) * 1.25f;
+        float tail = room.process(r.range(-1, 1), 250.0f + 1500.0f * std::exp(-t / 0.08f)) * env(t, 0.012f, g.tailDecay) * g.tail;
+        b[i] = std::tanh((crack + thump + tail) * g.drive);
+    }
+    if (g.mech > 0) {
+        addTone(b, g.mech, 0.03f, 2600, 1500, 0.16f, 1, 0.008f);
+        addTone(b, g.mech + 0.022f, 0.03f, 1700, 900, 0.14f, 1, 0.01f);
+    }
+    return b;
+}
 }  // namespace
 
 bool isLoop(SoundId id) { return id >= SND_LOOP_HUM; }
@@ -113,50 +139,37 @@ std::vector<int16_t> generate(SoundId id) {
             normalize(b, 0.6f);
             break;
         }
-        case SND_FIRE_NOISE: {
-            b = noiseBurst(0.12f, 5000, 0.03f, 11);
-            addTone(b, 0, 0.06f, 1400, 600, 0.6f, 1, 0.02f);
-            addTone(b, 0, 0.1f, 120, 60, 0.6f, 0, 0.03f);
-            bitcrush(b, 6, 2);
-            normalize(b, 0.55f);
-            break;
-        }
-        case SND_FIRE_MORTAR: {
-            b = noiseBurst(0.45f, 1200, 0.15f, 13);
-            addTone(b, 0, 0.3f, 90, 40, 1.0f, 0, 0.1f);
-            addTone(b, 0.02f, 0.35f, 500, 150, 0.25f, 2, 0.12f);
-            normalize(b, 0.7f);
-            break;
-        }
-        case SND_FIRE_RIFLE: {
-            // FM zap with a metallic tail and a crude echo
-            b = make(0.9f);
-            float pc = 0, pm = 0;
-            for (size_t i = 0; i < b.size(); ++i) {
-                float t = tsec(i);
-                float fc = 1500.0f * std::exp(-t * 6.0f) + 90.0f;
-                pm += fc * 2.37f / kRate;
-                float idx = 6.0f * std::exp(-t * 4.0f);
-                pc += fc / kRate;
-                b[i] = std::sin(kTau * pc + idx * std::sin(kTau * pm)) * env(t, 0.002f, 0.18f);
-            }
-            Buf echo = b;
-            size_t d = (size_t)(0.11f * kRate);
-            for (size_t i = d; i < b.size(); ++i) b[i] += echo[i - d] * 0.35f;
-            bitcrush(b, 7, 1);
+        case SND_FIRE_NOISE:  // tight, dry carbine
+            b = report({0.22f, 6500, 0.016f, 105, 0.035f, 0.9f, 0.04f, 0.045f, 2.0f}, 11);
+            bitcrush(b, 8, 1);
             normalize(b, 0.6f);
             break;
-        }
-        case SND_FIRE_STATIC:
-        case SND_FIRE_SHORTWAVE: {
-            const bool shorty = id == SND_FIRE_SHORTWAVE;
-            b = noiseBurst(shorty ? 0.19f : 0.24f, shorty ? 3900.0f : 3000.0f, 0.055f, shorty ? 31 : 29);
-            addTone(b, 0, 0.16f, shorty ? 155.0f : 115.0f, 52.0f, 0.95f, 0, 0.055f); // low report
-            addTone(b, 0.006f, 0.11f, shorty ? 2100.0f : 1450.0f, 380.0f, 0.48f, 1, 0.024f); // hard crack
-            addTone(b, 0.025f, 0.075f, 720.0f, 260.0f, 0.3f, 2, 0.04f); // bolt and spring
-            normalize(b, 0.62f);
+        case SND_FIRE_MORTAR: {  // hollow tube cough
+            b = report({0.55f, 1500, 0.05f, 48, 0.13f, 2.4f, 0.14f, 0, 1.6f}, 13);
+            addTone(b, 0.005f, 0.3f, 210, 95, 0.35f, 0, 0.09f);
+            normalize(b, 0.75f);
             break;
         }
+        case SND_FIRE_SNIPER: {  // huge crack, slap-back off the walls, then the bolt
+            b = report({1.15f, 8500, 0.035f, 52, 0.12f, 3.0f, 0.2f, 0, 2.6f}, 23);
+            Buf dry = b;
+            size_t d = (size_t)(0.12f * kRate);
+            OnePole lp;
+            for (size_t i = d; i < b.size(); ++i) b[i] += lp.process(dry[i - d], 1400.0f) * 0.4f;
+            addTone(b, 0.42f, 0.03f, 1900, 1100, 0.22f, 1, 0.01f);
+            addTone(b, 0.50f, 0.05f, 900, 600, 0.16f, 2, 0.02f);
+            addTone(b, 0.74f, 0.04f, 1300, 2000, 0.2f, 1, 0.012f);
+            normalize(b, 0.85f);
+            break;
+        }
+        case SND_FIRE_STATIC:  // heavy, slow-decaying battle rifle
+            b = report({0.36f, 4800, 0.026f, 68, 0.07f, 1.9f, 0.085f, 0.055f, 2.4f}, 29);
+            normalize(b, 0.72f);
+            break;
+        case SND_FIRE_SHORTWAVE:  // snappy and bright, almost no tail (it repeats every 75 ms)
+            b = report({0.17f, 7800, 0.012f, 135, 0.024f, 0.7f, 0.03f, 0.035f, 2.2f}, 31);
+            normalize(b, 0.6f);
+            break;
         case SND_EXPLOSION: {
             b = make(1.6f);
             OnePole lp;
@@ -170,14 +183,30 @@ std::vector<int16_t> generate(SoundId id) {
             normalize(b, 0.85f);
             break;
         }
-        case SND_IMPACT:
-            b = noiseBurst(0.08f, 3500, 0.015f, 17);
-            normalize(b, 0.35f);
+        case SND_IMPACT: {  // chip of masonry: click, then grit falling
+            b = noiseBurst(0.16f, 5200, 0.012f, 17);
+            Buf grit = noiseBurst(0.16f, 1800, 0.05f, 18);
+            for (size_t i = 0; i < b.size(); ++i) b[i] += grit[i] * 0.45f;
+            addTone(b, 0, 0.05f, 340, 160, 0.4f, 0, 0.015f);
+            normalize(b, 0.45f);
             break;
-        case SND_HIT:
-            b = make(0.07f);
-            addTone(b, 0, 0.06f, 1900, 1900, 0.6f, 0, 0.03f);
-            normalize(b, 0.4f);
+        }
+        case SND_FLESH:
+            b = noiseBurst(0.12f, 900, 0.03f, 37);
+            addTone(b, 0, 0.1f, 150, 70, 0.7f, 0, 0.03f);
+            normalize(b, 0.5f);
+            break;
+        case SND_HIT:  // confirmation tick, under the gun rather than over it
+            b = noiseBurst(0.08f, 4200, 0.006f, 41);
+            addTone(b, 0, 0.07f, 1250, 900, 0.8f, 0, 0.02f);
+            normalize(b, 0.42f);
+            break;
+        case SND_HEADSHOT:  // the same tick with a ringing metallic top
+            b = noiseBurst(0.3f, 6000, 0.008f, 43);
+            addTone(b, 0, 0.28f, 2350, 2300, 0.55f, 0, 0.09f);
+            addTone(b, 0, 0.22f, 3530, 3480, 0.3f, 0, 0.06f);
+            addTone(b, 0, 0.09f, 420, 180, 0.6f, 0, 0.03f);
+            normalize(b, 0.55f);
             break;
         case SND_KILL:
             b = make(0.3f);

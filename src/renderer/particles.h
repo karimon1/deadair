@@ -1,5 +1,5 @@
 // DEAD AIR - CPU particle system rendered as camera-facing quads in two batches (alpha, additive).
-// Also handles beam ribbons (rifle shots, tracers).
+// Also draws bullet tracers.
 #pragma once
 
 #include <vector>
@@ -24,11 +24,10 @@ struct Particle {
     PShape shape = PShape::Soft;
 };
 
-struct Beam {
+struct Tracer {
     Vec3 a, b;
     Vec4 color;
     float width, life, maxLife;
-    bool jagged;
 };
 
 class ParticleSystem {
@@ -37,13 +36,14 @@ public:
     void destroy();
     void update(float dt);
     void draw(ShaderManager& sm, const Camera& cam, float time);
-    void clear() { parts_.clear(); beams_.clear(); }
+    void clear() { parts_.clear(); tracers_.clear(); }
     void setDensity(float d) { density_ = d; }
     size_t count() const { return parts_.size(); }
 
     void emit(const Particle& p);
-    void beam(const Vec3& a, const Vec3& b, const Vec4& color, float width, float life, bool jagged);
+    void tracer(const Vec3& a, const Vec3& b, const Vec4& color, float width, float life);
     // effect presets
+    void bulletImpact(const Vec3& pos, const Vec3& normal, int n);  // sparks, dust and chips on a surface
     void impact(const Vec3& pos, const Vec3& normal, const Vec3& color, int n);
     void explosion(const Vec3& pos);
     void muzzle(const Vec3& pos, const Vec3& dir, const Vec3& color);
@@ -62,7 +62,7 @@ private:
         Vec4 color;
     };
     std::vector<Particle> parts_;
-    std::vector<Beam> beams_;
+    std::vector<Tracer> tracers_;
     std::vector<PVertex> verts_;
     VertexBuffer vb_;
     Rng rng_{4242};

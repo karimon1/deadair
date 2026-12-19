@@ -44,10 +44,10 @@ Bot::Bot(int playerId, int skill, uint64_t seed) : id_(playerId), skill_(std::cl
 int Bot::chooseWeapon(const Player& self, float dist) const {
     if (self.hasWeapon[WP_CUTTER] && self.ammo[WP_CUTTER] > 0 && dist < 260) return WP_CUTTER;
     if (self.hasWeapon[WP_STATIC_RIFLE] && self.ammo[WP_STATIC_RIFLE] > 0 && dist >= 260 && dist < 720) return WP_STATIC_RIFLE;
-    if (self.hasWeapon[WP_RIFLE] && self.ammo[WP_RIFLE] > 0 && dist > 550) return WP_RIFLE;
+    if (self.hasWeapon[WP_SNIPER] && self.ammo[WP_SNIPER] > 0 && dist > 550) return WP_SNIPER;
     if (self.hasWeapon[WP_LAUNCHER] && self.ammo[WP_LAUNCHER] > 0 && dist > 140 && dist < 900) return WP_LAUNCHER;
     if (self.ammo[WP_NOISE] > 0) return WP_NOISE;
-    if (self.hasWeapon[WP_RIFLE] && self.ammo[WP_RIFLE] > 0) return WP_RIFLE;
+    if (self.hasWeapon[WP_SNIPER] && self.ammo[WP_SNIPER] > 0) return WP_SNIPER;
     if (self.hasWeapon[WP_LAUNCHER] && self.ammo[WP_LAUNCHER] > 0) return WP_LAUNCHER;
     return WP_NOISE;
 }
@@ -103,9 +103,9 @@ void Bot::chooseGoal(const GameWorld& world, const NavGraph& nav, const Player& 
             case IT_ARMOR: want = self.armor < 150 ? 110 : 0; break;
             case IT_SHARD: want = self.armor < 100 ? 20 : 0; break;
             case IT_LAUNCHER: want = !self.hasWeapon[WP_LAUNCHER] ? 150 : (self.ammo[WP_LAUNCHER] < 10 ? 40 : 0); break;
-            case IT_RIFLE: want = !self.hasWeapon[WP_RIFLE] ? 120 : (self.ammo[WP_RIFLE] < 6 ? 35 : 0); break;
+            case IT_SNIPER: want = !self.hasWeapon[WP_SNIPER] ? 120 : (self.ammo[WP_SNIPER] < 6 ? 35 : 0); break;
             case IT_AMMO_LAUNCHER: want = self.hasWeapon[WP_LAUNCHER] && self.ammo[WP_LAUNCHER] < 15 ? 45 : 0; break;
-            case IT_AMMO_RIFLE: want = self.hasWeapon[WP_RIFLE] && self.ammo[WP_RIFLE] < 10 ? 40 : 0; break;
+            case IT_AMMO_SNIPER: want = self.hasWeapon[WP_SNIPER] && self.ammo[WP_SNIPER] < 10 ? 40 : 0; break;
             case IT_AMMO_NOISE: want = self.ammo[WP_NOISE] < 80 ? 30 : 0; break;
             case IT_STATIC_RIFLE: want = !self.hasWeapon[WP_STATIC_RIFLE] ? 135 : (self.ammo[WP_STATIC_RIFLE] < 45 ? 38 : 0); break;
             case IT_SHORTWAVE_CARBINE: want = !self.hasWeapon[WP_CUTTER] ? 140 : (self.ammo[WP_CUTTER] < 55 ? 40 : 0); break;
@@ -232,7 +232,7 @@ UserCmd Bot::think(const GameWorld& world, const NavGraph& nav) {
         }
         Vec3 toT = normalize(Vec3{d.x, 0, d.z});
         Vec3 side = Vec3{-toT.z, 0, toT.x} * (float)strafeDir_;
-        float pref = w == WP_RIFLE ? 700 : (w == WP_LAUNCHER ? 350 : (w == WP_STATIC_RIFLE ? 470 : 220));
+        float pref = w == WP_SNIPER ? 700 : (w == WP_LAUNCHER ? 350 : (w == WP_STATIC_RIFLE ? 470 : 220));
         Vec3 radial = toT * (targetDist > pref + 100 ? 1.0f : (targetDist < pref - 100 ? -1.0f : 0.0f));
         Vec3 combat = normalize(side + radial);
         // blend with path direction so bots still collect items mid-fight
@@ -261,9 +261,12 @@ UserCmd Bot::think(const GameWorld& world, const NavGraph& nav) {
     cmd.yaw = aimYaw_;
     cmd.pitch = aimPitch_;
 
+    // raise the optic early enough that it has settled before the first shot
+    if (target_.id >= 0 && targetDist > 350 && weaponHasOptic(cmd.weapon)) cmd.buttons |= BTN_AIM;
+
     if (engage) {
         float err = std::fabs(angleNormalize180(desiredYaw - aimYaw_)) + std::fabs(desiredPitch - aimPitch_);
-        float tol = cmd.weapon == WP_RIFLE ? 2.5f : (cmd.weapon == WP_LAUNCHER ? 6.0f : ((cmd.weapon == WP_STATIC_RIFLE || cmd.weapon == WP_CUTTER) ? 5.0f : 8.0f));
+        float tol = cmd.weapon == WP_SNIPER ? 1.5f : (cmd.weapon == WP_LAUNCHER ? 6.0f : ((cmd.weapon == WP_STATIC_RIFLE || cmd.weapon == WP_CUTTER) ? 5.0f : 8.0f));
         if (err < tol + sp.aimError) cmd.buttons |= BTN_ATTACK;
         // don't mortar point blank
         if (cmd.weapon == WP_LAUNCHER && targetDist < 110) cmd.buttons &= ~BTN_ATTACK;

@@ -5,6 +5,7 @@
 #include <memory>
 #include <vector>
 
+#include "assets/player_rig.h"
 #include "core/config.h"
 #include "renderer/camera.h"
 #include "renderer/models.h"
@@ -25,7 +26,7 @@ struct RenderPlayer {
     Vec3 color{1, 1, 1};
     float hitFlash = 0;
     float deadTime = 0;   // seconds since death
-    float animPhase = 0;  // walk cycle
+    RigAnim anim;
     bool protectedFlicker = false;
 };
 
@@ -47,7 +48,8 @@ struct ViewModelState {
     float lower = 0;  // weapon switch dip 0..1
     float flash = 0;  // muzzle flash
     float flashPhase = 0;
-    float ads = 0;
+    float ads = 0;    // 0 hip .. 1 aimed
+    float bolt = 0;   // bolt travel 0..1 (SIGNOFF)
 };
 
 struct SceneView {

@@ -11,15 +11,16 @@ original and procedurally generated in this repository.
 
 ## Quick start
 
-Version 1.2.0 adds two automatic weapons and configurable input capture. Multiplayer now uses
-protocol version 4, so all players and servers must update; 1.1.0 cannot connect.
+Version 1.3.0 adds headshots, a scoped sniper rifle, a rebuilt red-dot sight and animated
+characters. Multiplayer now uses protocol version 5: 1.3.0 and 1.2.0 (or older) cannot play
+together in either direction, so all players and servers must update.
 
 ```sh
 ./run_game.sh        # builds on first run, then launches the client
 ./run_server.sh      # dedicated server using config/server.cfg (type 'help' for the console)
 ```
 
-To install a menu entry for your user (no root needed), run
+To install the `sloparena` command and a menu entry for your user (no root needed), run
 `packaging/install_desktop_entry.sh`.
 
 ### Windows
@@ -28,7 +29,8 @@ Download `SLOPARENA-windows-x64.zip` from the
 [latest release](https://github.com/karimon1/sloparena/releases/latest), extract it and run
 `deadair.exe`. Windows and Linux players can join each other's servers: the network protocol is
 identical. The Windows build is produced by GitHub Actions (MSYS2 / MinGW-w64, see
-`.github/workflows/build.yml`).
+`.github/workflows/build.yml`). Published releases can be older than this branch; check that both
+sides run the same version. Every build of `main` also has a Windows artifact under Actions.
 
 Requirements and installation steps for other distributions are in
 [DEVELOPMENT_ENVIRONMENT.md](DEVELOPMENT_ENVIRONMENT.md).
@@ -38,12 +40,14 @@ Requirements and installation steps for other distributions are in
 | Input | Action |
 |---|---|
 | Mouse | look |
-| Xbox controller | left stick move, right stick look, A jump, B crouch, RT fire, LT red-dot zoom, bumpers change weapon, Start menu |
+| Xbox controller | left stick move, right stick look, A jump, B crouch, RT fire, LT aim, bumpers change weapon, Start menu |
 | W A S D | move |
 | Space | jump. Hold to bunny-hop: speed is kept on landing |
 | Left Ctrl | crouch |
-| Mouse1 / Mouse2 | fire / red-dot zoom with Noise Carbine |
-| 1 2 3 4 5, wheel, Q | five weapons, or cycle with wheel / Q |
+| Mouse1 / Mouse2 | fire / aim (red dot on DROPOUT, scope on SIGNOFF) |
+| 1 2 3 4 5 | select a weapon |
+| Wheel up / down | previous / next carried weapon, wrapping around; missing weapons are skipped |
+| Q | next carried weapon |
 | Tab | roster (scoreboard) |
 | T | chat (multiplayer) |
 | Esc | menu. Single player pauses |
@@ -55,18 +59,27 @@ lets you curve mid-flight. Stairs and ledges up to 18 units step automatically. 
 you to the upper levels, and the mortar's splash knocks you back, so you can mortar-jump (at
 half self-damage).
 
-**Weapons.**
-- **NOISE CARBINE:** rapid hitscan, slight spread. You spawn with it.
-- **SIGNAL MORTAR:** a splash projectile with knockback.
-- **BROADCAST RIFLE:** an instant beam (80 damage) with a long refire.
-- **STATIC RIFLE:** a full-length, wood-furnished automatic rifle (15 damage, about 600 RPM).
-- **SHORTWAVE CARBINE:** a compact, faster automatic weapon with more burst spread.
+**Weapons.** Damage is for body hits. Player health is 100.
 
-Hold Mouse2 (or Xbox LT) with the Noise Carbine to look through its open, clear-lens red dot.
-The view zooms in and the red aiming point stays centered; other weapons do not use this optic.
+| Weapon | Role | Damage | Headshot | Rate |
+|---|---|---|---|---|
+| **DROPOUT** | red-dot carbine, your starting weapon | 15 | x2 | 600 RPM |
+| **BLACKOUT** | splash mortar with knockback | 100 direct / splash | - | 75 RPM |
+| **SIGNOFF** | scoped bolt-action sniper rifle | 80 | x2.5 (200) | 46 RPM |
+| **HARDLINE** | heavy automatic rifle, accurate at mid range | 21 | x2 | 600 RPM |
+| **CROSSTALK** | compact automatic for close range | 15 | x2 | 800 RPM |
+
+Hold Mouse2 (or Xbox LT) with DROPOUT for about 2.2x magnification through its red dot, or with
+SIGNOFF for a 4.5x scope. Shots go exactly where the dot or reticle points once the sight is up
+(under 0.2 s); from the hip both weapons spread, SIGNOFF heavily. Look sensitivity scales with the
+magnification.
+
+**Headshots.** The server tests a separate head volume. A SIGNOFF headshot kills a full-health
+player even through 100 armor. Headshots have their own gold hit marker, sound and kill-feed tag.
+Armor takes half of all damage until it runs out.
 
 Open **Settings → Controls** and click or select a binding to capture a key, mouse button or
-wheel direction. The new assignment is saved as soon as it is captured; Escape cancels, and
+wheel direction. A wheel direction bound there does only that and stops cycling weapons. The new assignment is saved as soon as it is captured; Escape cancels, and
 Backspace/Delete clears it.
 
 **Items.** VITAL FLUID (+25), MEGA DOSE (+100, up to 200), CORPORATE ARMOR (+50), PLATE (+5)
@@ -100,7 +113,7 @@ same code paths as online play. Esc pauses and the pause menu can restart the ma
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release        # -DDEADAIR_BUILD_CLIENT=OFF for a server-only build
 cmake --build build -j$(nproc)
 ctest --test-dir build --output-on-failure            # unit, integration, shader and multi-process tests
-cmake --install build --prefix ~/.local               # optional install (bin/, share/deadair, .desktop, icon)
+cmake --install build --prefix ~/.local               # optional install (bin/ incl. `sloparena`, share/deadair, .desktop, icon)
 ```
 
 Built executables:

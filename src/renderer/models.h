@@ -11,14 +11,23 @@
 
 namespace da {
 
+// First-person optic geometry (weapon model space), shared with the viewmodel placement code.
+constexpr Vec3 kReflexCenter{4.0f, 6.6f, 0.0f};
+constexpr float kReflexRadius = 1.8f;
+constexpr Vec3 kScopeEyepiece{-4.0f, 5.6f, 0.0f};
+// Barrel tip of each weapon model, indexed by Weapon.
+constexpr Vec3 kMuzzle[WP_COUNT] = {{21, 0.8f, 0}, {17, 1, 0}, {39, 0.8f, 0}, {32, 0.9f, 0}, {20, 0.9f, 0}};
+
 enum ModelId {
     MDL_TORSO = 0,
     MDL_HEAD,
-    MDL_LEG,
-    MDL_ARM,
+    MDL_THIGH,
+    MDL_SHIN,
+    MDL_UPPER_ARM,
+    MDL_FOREARM,
     MDL_WEAPON_NOISE,
     MDL_WEAPON_MORTAR,
-    MDL_WEAPON_RIFLE,
+    MDL_WEAPON_SNIPER,
     MDL_WEAPON_STATIC,
     MDL_WEAPON_SHORTWAVE,
     MDL_WEAPON_REFLEX_LENS,

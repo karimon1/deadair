@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "core/log.h"
+#include "gameplay/hitbox.h"
 
 namespace da {
 
@@ -11,24 +12,6 @@ namespace {
 constexpr float kTickMs = 1000.0f / kTickRate;
 constexpr int kHistoryMs = 1000;
 constexpr int kMaxRewindMs = 300;
-
-// Slab test: segment start + dir*t (t in [0,1]) vs AABB. Returns entry t or -1.
-float segmentBox(const Vec3& start, const Vec3& delta, const Vec3& bmin, const Vec3& bmax) {
-    float tmin = 0.0f, tmax = 1.0f;
-    for (int i = 0; i < 3; ++i) {
-        float s = start[i], d = delta[i];
-        if (std::fabs(d) < 1e-7f) {
-            if (s < bmin[i] || s > bmax[i]) return -1.0f;
-        } else {
-            float t1 = (bmin[i] - s) / d, t2 = (bmax[i] - s) / d;
-            if (t1 > t2) std::swap(t1, t2);
-            tmin = std::max(tmin, t1);
-            tmax = std::min(tmax, t2);
-            if (tmin > tmax) return -1.0f;
-        }
-    }
-    return tmin;
-}
 
 Vec3 closestPointOnBox(const Vec3& p, const Vec3& bmin, const Vec3& bmax) {
     return {clampf(p.x, bmin.x, bmax.x), clampf(p.y, bmin.y, bmax.y), clampf(p.z, bmin.z, bmax.z)};
@@ -123,6 +106,7 @@ void GameWorld::spawnPlayer(int id) {
     for (int w = 0; w < WP_COUNT; ++w) p.ammo[w] = weaponDef(w).startAmmo;
     p.weaponReadyMs = 300;
     p.autoSpread = 0;
+    p.aimMs = 0;
     p.respawnMs = 0;
     p.spawnProtectMs = kSpawnProtectMs;
     p.lastAttacker = -1;
@@ -191,12 +175,17 @@ void GameWorld::runPlayerCmd(int id, const UserCmd& cmdIn) {
     if (ev.padLaunched) emit({EventType::JumpPad, (uint8_t)id, 0, 0, p.pm.origin, {}});
 
     // weapon switching
-    if (cmd.weapon < WP_COUNT && cmd.weapon != p.weapon && p.hasWeapon[cmd.weapon]) {
+    // (an empty weapon is not re-selected while firing, or the out-of-ammo fallback below would be
+    // undone by the client's still-old selection on the very next command)
+    bool emptyWish = cmd.weapon < WP_COUNT && p.ammo[cmd.weapon] <= 0 && (cmd.buttons & BTN_ATTACK);
+    if (cmd.weapon < WP_COUNT && cmd.weapon != p.weapon && p.hasWeapon[cmd.weapon] && !emptyWish) {
         p.weapon = cmd.weapon;
+        p.aimMs = 0;
         p.weaponReadyMs = std::max(p.weaponReadyMs, 200.0f);
     }
     p.weaponReadyMs = std::max(-kTickMs, p.weaponReadyMs - kTickMs);
     p.autoSpread = std::max(0.0f, p.autoSpread - 0.00015f);
+    p.aimMs = (cmd.buttons & BTN_AIM) && weaponHasOptic(p.weapon) ? std::min(kAimTimeMs, p.aimMs + kTickMs) : 0.0f;
     p.firedThisTick = false;
     if ((cmd.buttons & BTN_ATTACK) && p.weaponReadyMs <= 0 && matchState_ != MatchState::Intermission) {
         if (p.ammo[p.weapon] > 0) {
@@ -204,8 +193,8 @@ void GameWorld::runPlayerCmd(int id, const UserCmd& cmdIn) {
         } else {
             // out of ammo: fall back to best weapon with ammo
             // Preserve the familiar fallback order: starter, precision rifle, mortar, then automatics.
-            const int fallback[] = {WP_NOISE, WP_RIFLE, WP_LAUNCHER, WP_STATIC_RIFLE, WP_CUTTER};
-            for (int w : fallback) if (p.hasWeapon[w] && p.ammo[w] > 0) { p.weapon = (uint8_t)w; break; }
+            const int fallback[] = {WP_NOISE, WP_SNIPER, WP_LAUNCHER, WP_STATIC_RIFLE, WP_CUTTER};
+            for (int w : fallback) if (p.hasWeapon[w] && p.ammo[w] > 0) { p.weapon = (uint8_t)w; p.aimMs = 0; break; }
             p.weaponReadyMs = 300;
         }
     }
@@ -234,7 +223,7 @@ void GameWorld::fireWeapon(int id, const UserCmd& cmd) {
         projectiles_.push_back(pr);
         emit({EventType::RocketFire, (uint8_t)id, 0, 0, pr.pos, {}});
     } else {
-        float spread = def.spread;
+        float spread = lerpf(def.spread, def.adsSpread, p.aimMs / kAimTimeMs);
         if (p.weapon == WP_STATIC_RIFLE || p.weapon == WP_CUTTER) {
             spread += p.autoSpread;
             p.autoSpread = std::min(0.018f, p.autoSpread + (p.weapon == WP_CUTTER ? 0.0030f : 0.0022f));
@@ -277,9 +266,11 @@ void GameWorld::fireHitscan(int id, int weapon, const Vec3& start, const Vec3& d
     TraceResult tr = map_->collision.traceRay(start, end, MASK_SHOT);
     float bestT = tr.fraction;
     int victim = -1;
+    HitZone zone = HitZone::None;
     // lag compensation: test targets where the shooter saw them
     uint32_t t = viewTimeMs;
-    if (t > timeMs_ || t + kMaxRewindMs < timeMs_) t = timeMs_ > (uint32_t)kMaxRewindMs ? timeMs_ - kMaxRewindMs : 0;
+    if (t > timeMs_) t = timeMs_;  // a client clock running ahead sees the present, not the past
+    if (t + kMaxRewindMs < timeMs_) t = timeMs_ - kMaxRewindMs;
     if (players_[id].isBot) t = timeMs_;
     Vec3 delta = end - start;
     for (int j = 0; j < kMaxPlayers; ++j) {
@@ -288,20 +279,25 @@ void GameWorld::fireHitscan(int id, int weapon, const Vec3& start, const Vec3& d
         Vec3 org;
         bool crouched;
         if (!rewoundPosition(o, t, org, crouched)) continue;
-        Vec3 maxs = crouched ? kPlayerCrouchMaxs : kPlayerMaxs;
-        float hitT = segmentBox(start, delta, org + kPlayerMins, org + maxs);
-        if (hitT >= 0 && hitT < bestT) {
+        float hitT = 1.0f;
+        HitZone z = tracePlayerHit(start, delta, org, crouched, hitT);
+        if (z != HitZone::None && hitT < bestT) {
             bestT = hitT;
             victim = j;
+            zone = z;
         }
     }
     Vec3 hitPos = start + delta * bestT;
-    emit({weapon == WP_RIFLE ? EventType::ShotRifle : EventType::ShotNoise, (uint8_t)id,
-          (uint8_t)(victim >= 0 ? 1 : (bestT < 1.0f ? 2 : 0)), (int16_t)weapon, start, hitPos});
-    if (victim >= 0) damage(victim, id, def.damage, dir, weapon == WP_RIFLE ? 2.0f : 1.5f, weapon);
+    bool head = zone == HitZone::Head;
+    uint8_t what = victim >= 0 ? SHOT_PLAYER : (bestT < 1.0f ? SHOT_WORLD : SHOT_MISS);
+    emit({EventType::Shot, (uint8_t)id, what, (int16_t)weapon, start, hitPos, (uint8_t)(head ? EVF_HEADSHOT : 0)});
+    if (victim >= 0) {
+        int amount = (int)std::lround(def.damage * (head ? def.headMul : 1.0f));
+        damage(victim, id, amount, dir, weapon == WP_SNIPER ? 2.0f : 1.0f, weapon, head);
+    }
 }
 
-void GameWorld::damage(int victim, int attacker, int amount, const Vec3& dir, float knockScale, int weapon) {
+void GameWorld::damage(int victim, int attacker, int amount, const Vec3& dir, float knockScale, int weapon, bool head) {
     Player& v = players_[victim];
     if (!v.alive || matchState_ == MatchState::Intermission) return;
     if (v.spawnProtectMs > 0 && attacker != victim) return;
@@ -309,16 +305,16 @@ void GameWorld::damage(int victim, int attacker, int amount, const Vec3& dir, fl
     Vec3 kick = dir * ((float)std::min(amount, 200) * knockScale);
     v.pm.velocity += kick;
     if (attacker == victim) amount = (int)(amount * kSelfDamageScale);
-    int save = std::min(v.armor, (int)std::ceil(amount * 0.66f));
+    int save = std::min(v.armor, (int)(amount * kArmorAbsorb));
     v.armor -= save;
     v.health -= amount - save;
     if (attacker >= 0) v.lastAttacker = attacker;
-    if (attacker >= 0 && attacker != victim) emit({EventType::Hit, (uint8_t)attacker, (uint8_t)victim, (int16_t)amount, v.pm.origin, {}});
+    if (attacker >= 0 && attacker != victim) emit({EventType::Hit, (uint8_t)attacker, (uint8_t)victim, (int16_t)amount, v.pm.origin, {}, (uint8_t)(head ? EVF_HEADSHOT : 0)});
     emit({EventType::Pain, (uint8_t)victim, 0, (int16_t)v.health, v.pm.origin, {}});
-    if (v.health <= 0) killPlayer(victim, attacker, weapon);
+    if (v.health <= 0) killPlayer(victim, attacker, weapon, head);
 }
 
-void GameWorld::killPlayer(int id, int attacker, int weapon) {
+void GameWorld::killPlayer(int id, int attacker, int weapon, bool head) {
     Player& v = players_[id];
     if (!v.alive) return;
     v.alive = false;
@@ -332,7 +328,7 @@ void GameWorld::killPlayer(int id, int attacker, int weapon) {
         v.frags--;  // suicide / world
         attacker = attacker == id ? id : 255;
     }
-    emit({EventType::Kill, (uint8_t)attacker, (uint8_t)id, (int16_t)weapon, v.pm.origin, {}});
+    emit({EventType::Kill, (uint8_t)attacker, (uint8_t)id, (int16_t)weapon, v.pm.origin, {}, (uint8_t)(head ? EVF_HEADSHOT : 0)});
     scoreDirty_ = true;
     if (matchState_ == MatchState::Live && attacker < kMaxPlayers && players_[attacker].frags >= rules_.fragLimit &&
         rules_.fragLimit > 0) {
@@ -372,10 +368,10 @@ void GameWorld::touchItems(int id) {
             case IT_ARMOR: if (p.armor < 200) { p.armor = std::min(200, p.armor + 50); taken = true; } break;
             case IT_SHARD: if (p.armor < 200) { p.armor = std::min(200, p.armor + 5); taken = true; } break;
             case IT_LAUNCHER:
-            case IT_RIFLE:
+            case IT_SNIPER:
             case IT_STATIC_RIFLE:
             case IT_SHORTWAVE_CARBINE: {
-                int w = it.type == IT_LAUNCHER ? WP_LAUNCHER : (it.type == IT_RIFLE ? WP_RIFLE : (it.type == IT_STATIC_RIFLE ? WP_STATIC_RIFLE : WP_CUTTER));
+                int w = it.type == IT_LAUNCHER ? WP_LAUNCHER : (it.type == IT_SNIPER ? WP_SNIPER : (it.type == IT_STATIC_RIFLE ? WP_STATIC_RIFLE : WP_CUTTER));
                 if (!p.hasWeapon[w] || p.ammo[w] < weaponDef(w).maxAmmo) {
                     bool had = p.hasWeapon[w];
                     p.hasWeapon[w] = true;
@@ -386,11 +382,11 @@ void GameWorld::touchItems(int id) {
                 break;
             }
             case IT_AMMO_LAUNCHER:
-            case IT_AMMO_RIFLE:
+            case IT_AMMO_SNIPER:
             case IT_AMMO_NOISE:
             case IT_AMMO_STATIC:
             case IT_AMMO_SHORTWAVE: {
-                int w = it.type == IT_AMMO_LAUNCHER ? WP_LAUNCHER : (it.type == IT_AMMO_RIFLE ? WP_RIFLE : (it.type == IT_AMMO_NOISE ? WP_NOISE : (it.type == IT_AMMO_STATIC ? WP_STATIC_RIFLE : WP_CUTTER)));
+                int w = it.type == IT_AMMO_LAUNCHER ? WP_LAUNCHER : (it.type == IT_AMMO_SNIPER ? WP_SNIPER : (it.type == IT_AMMO_NOISE ? WP_NOISE : (it.type == IT_AMMO_STATIC ? WP_STATIC_RIFLE : WP_CUTTER)));
                 if (p.ammo[w] < weaponDef(w).maxAmmo) {
                     p.ammo[w] = std::min(weaponDef(w).maxAmmo, p.ammo[w] + weaponDef(w).pickupAmmo);
                     taken = true;

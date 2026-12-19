@@ -277,17 +277,17 @@ emit("# ------------------------------------------------ items")
 items = [
     # lobby
     ("health", -2250, 0, 0), ("health", -1850, 0, -380), ("shard", -2480, 192, -300), ("shard", -2480, 192, 300),
-    ("rifle", -2480, 192, 120), ("ammo_rifle", -1880, 0, -150),
+    ("sniper", -2480, 192, 120), ("ammo_sniper", -1880, 0, -150),
     # archive stacks
     ("health", -1650, 0, 400), ("ammo_noise", -1420, 0, -400), ("shard", -1420, 0, 0), ("shard", -1420, 0, 200),
     ("health", -1170, 0, -380), ("launcher", -920, 0, 0), ("ammo_noise", -920, 0, 380),
     # yard
     ("armor", -400, 160, -900), ("ammo_launcher", 800, 160, 920), ("ammo_launcher", -200, 0, -700),
     ("health", -500, 0, 0), ("health", 700, 0, 0), ("health", 600, 0, -800), ("shard", 224, 0, 0),
-    ("shard", 224, 0, 624), ("ammo_rifle", 1050, 0, -600), ("launcher", 300, 160, 900),
+    ("shard", 224, 0, 624), ("ammo_sniper", 1050, 0, -600), ("launcher", 300, 160, 900),
     # switching hall
     ("mega", 1760, 96, 0), ("armor", 2272, 224, 0), ("health", 1300, 0, 0), ("health", 2100, 0, -300),
-    ("ammo_rifle", 1450, 224, -700), ("ammo_launcher", 1450, 224, 700), ("rifle", 2272, 224, -500),
+    ("ammo_sniper", 1450, 224, -700), ("ammo_launcher", 1450, 224, 700), ("sniper", 2272, 224, -500),
     # tunnel
     ("health", -1100, 0, 1184), ("health", 900, 0, 1184), ("shard", -300, 0, 1184), ("shard", 100, 0, 1184),
     ("shard", 300, 0, 1184), ("ammo_noise", 1400, 0, 1184),

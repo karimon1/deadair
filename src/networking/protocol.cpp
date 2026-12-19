@@ -128,7 +128,7 @@ std::optional<std::vector<UserCmd>> readInput(ByteReader& r) {
         if (r.fail()) return std::nullopt;
         if (std::fabs(c.yaw) > 100000.0f || std::fabs(c.pitch) > 1000.0f) return std::nullopt;
         if (c.weapon >= WP_COUNT) return std::nullopt;
-        c.buttons &= (BTN_JUMP | BTN_ATTACK | BTN_CROUCH | BTN_USE);
+        c.buttons &= (BTN_JUMP | BTN_ATTACK | BTN_CROUCH | BTN_USE | BTN_AIM);
     }
     if (!r.atEnd()) return std::nullopt;
     for (size_t i = 1; i < cmds.size(); ++i)
@@ -245,8 +245,8 @@ void writeEvents(ByteWriter& w, const std::vector<GameEvent>& ev) {
         w.u8(e.b);
         w.i16(e.c);
         w.vec3(e.p0);
-        bool shot = e.type == EventType::ShotNoise || e.type == EventType::ShotRifle;
-        if (shot) w.vec3(e.p1);
+        w.u8(e.flags);
+        if (e.type == EventType::Shot) w.vec3(e.p1);
     }
 }
 
@@ -262,7 +262,9 @@ std::optional<std::vector<GameEvent>> readEvents(ByteReader& r) {
         e.b = r.u8();
         e.c = r.i16();
         e.p0 = r.vec3();
-        if (e.type == EventType::ShotNoise || e.type == EventType::ShotRifle) e.p1 = r.vec3();
+        e.flags = r.u8();
+        if (e.flags & ~EVF_HEADSHOT) return std::nullopt;
+        if (e.type == EventType::Shot) e.p1 = r.vec3();
         if (r.fail()) return std::nullopt;
     }
     if (!r.atEnd()) return std::nullopt;

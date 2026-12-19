@@ -19,8 +19,8 @@ void ParticleSystem::emit(const Particle& p) {
     parts_.push_back(p);
 }
 
-void ParticleSystem::beam(const Vec3& a, const Vec3& b, const Vec4& color, float width, float life, bool jagged) {
-    beams_.push_back({a, b, color, width, life, life, jagged});
+void ParticleSystem::tracer(const Vec3& a, const Vec3& b, const Vec4& color, float width, float life) {
+    tracers_.push_back({a, b, color, width, life, life});
 }
 
 void ParticleSystem::update(float dt) {
@@ -37,11 +37,11 @@ void ParticleSystem::update(float dt) {
         p.pos += p.vel * dt;
         ++i;
     }
-    for (size_t i = 0; i < beams_.size();) {
-        beams_[i].life -= dt;
-        if (beams_[i].life <= 0) {
-            beams_[i] = beams_.back();
-            beams_.pop_back();
+    for (size_t i = 0; i < tracers_.size();) {
+        tracers_[i].life -= dt;
+        if (tracers_[i].life <= 0) {
+            tracers_[i] = tracers_.back();
+            tracers_.pop_back();
             continue;
         }
         ++i;
@@ -50,7 +50,7 @@ void ParticleSystem::update(float dt) {
 
 void ParticleSystem::draw(ShaderManager& sm, const Camera& cam, float time) {
     Shader* s = sm.get("fx/particle");
-    if (!s || (parts_.empty() && beams_.empty())) return;
+    if (!s || (parts_.empty() && tracers_.empty())) return;
     Mat4 view = cam.view();
     Vec3 right{view.at(0, 0), view.at(1, 0), view.at(2, 0)};
     Vec3 up{view.at(0, 1), view.at(1, 1), view.at(2, 1)};
@@ -78,26 +78,14 @@ void ParticleSystem::draw(ShaderManager& sm, const Camera& cam, float time) {
             verts_.insert(verts_.end(), {v0, v1, v2, v0, v2, v3});
         }
         if (additive) {
-            // beams: camera-facing ribbons, optionally jagged like a bad signal
-            for (const Beam& b : beams_) {
+            // tracers: camera-facing ribbons
+            for (const Tracer& b : tracers_) {
                 float f = b.life / b.maxLife;
                 Vec4 c = b.color;
                 c.w *= f;
-                int segs = b.jagged ? 12 : 1;
-                Vec3 prev = b.a;
-                for (int i = 1; i <= segs; ++i) {
-                    Vec3 cur = lerp(b.a, b.b, (float)i / segs);
-                    if (b.jagged && i < segs) {
-                        float j = (hash01((uint32_t)(i * 977 + (int)(time * 30))) - 0.5f) * 6.0f * f;
-                        cur += up * j;
-                    }
-                    Vec3 dir = normalize(cur - prev);
-                    Vec3 side = normalize(cross(dir, cam.pos - prev)) * (b.width * (0.4f + 0.6f * f));
-                    PVertex v0{prev - side, {6, 0}, c}, v1{prev + side, {6, 1}, c}, v2{cur + side, {7, 1}, c},
-                        v3{cur - side, {7, 0}, c};
-                    verts_.insert(verts_.end(), {v0, v1, v2, v0, v2, v3});
-                    prev = cur;
-                }
+                Vec3 side = normalize(cross(normalize(b.b - b.a), cam.pos - b.a)) * (b.width * (0.4f + 0.6f * f));
+                PVertex v0{b.a - side, {6, 0}, c}, v1{b.a + side, {6, 1}, c}, v2{b.b + side, {7, 1}, c}, v3{b.b - side, {7, 0}, c};
+                verts_.insert(verts_.end(), {v0, v1, v2, v0, v2, v3});
             }
         }
         if (verts_.empty()) continue;
@@ -143,6 +131,24 @@ void ParticleSystem::impact(const Vec3& pos, const Vec3& normal, const Vec3& col
     puff.life = puff.maxLife = 0.5f;
     puff.additive = false;
     emit(puff);
+}
+
+void ParticleSystem::bulletImpact(const Vec3& pos, const Vec3& normal, int n) {
+    impact(pos, normal, {1.0f, 0.82f, 0.45f}, n);
+    for (int i = 0; i < std::max(1, (int)(n * 0.5f * density_)); ++i) {  // chips of the surface
+        Particle p;
+        p.pos = pos + normal * 1.5f;
+        p.vel = normalize(normal + randDir(rng_) * 0.7f) * rng_.range(40, 130);
+        p.color = {0.5f, 0.48f, 0.42f, 1.0f};
+        p.colorEnd = {0.25f, 0.25f, 0.22f, 0.0f};
+        p.size = rng_.range(0.7f, 1.6f);
+        p.sizeEnd = 0.5f;
+        p.life = p.maxLife = rng_.range(0.3f, 0.6f);
+        p.gravity = 500;
+        p.additive = false;
+        p.shape = PShape::Pixel;
+        emit(p);
+    }
 }
 
 void ParticleSystem::explosion(const Vec3& pos) {

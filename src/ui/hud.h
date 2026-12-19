@@ -15,6 +15,7 @@ struct KillFeedEntry {
     int weapon;
     float age;
     bool involvesMe;
+    bool headshot = false;
 };
 
 struct CenterMessage {
@@ -28,8 +29,8 @@ struct HudData {
     // vitals
     int health = 100, armor = 0;
     int weapon = 0;
-    uint8_t weaponMask = 1;
-    uint16_t ammo[WP_COUNT] = {};
+    int ammo = 0;              // held weapon
+    float weaponNameAge = 99;  // seconds since it was drawn
     bool alive = true;
     float respawnIn = 0;
     // match
@@ -50,10 +51,11 @@ struct HudData {
     bool singlePlayer = false;
     // effects
     float hitMarker = 0;
+    bool hitMarkerHead = false;
     float damageDir = 0;
     float speed = 0;
     int crosshair = 1;
-    float redDotAim = 0.0f;
+    float redDot = 0, scope = 0;  // optic raised, 0..1
     Vec4 crosshairColor{0.6f, 1.0f, 0.6f, 0.9f};
     std::deque<KillFeedEntry>* killFeed = nullptr;
     std::deque<std::pair<std::string, float>>* chat = nullptr;

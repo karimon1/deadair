@@ -92,19 +92,22 @@ TEST(hitscan_damage_and_frag) {
     P[a].pm.origin = {0, 0, 0};
     P[b].pm.origin = {400, 0, 0};
     P[a].spawnProtectMs = P[b].spawnProtectMs = 0;
-    P[a].hasWeapon[WP_RIFLE] = true;
-    P[a].ammo[WP_RIFLE] = 10;
+    P[a].hasWeapon[WP_SNIPER] = true;
+    P[a].ammo[WP_SNIPER] = 10;
     for (int i = 0; i < 30; ++i) w.tick();  // build lag-comp history
     UserCmd c;
     c.yaw = 0;
-    c.weapon = WP_RIFLE;
-    c.buttons = BTN_ATTACK;
+    c.weapon = WP_SNIPER;
+    c.buttons = BTN_ATTACK | BTN_AIM;
     c.viewTimeMs = w.timeMs();
     P[a].weaponReadyMs = 0;
-    // switch then fire
+    // switch, raise the scope, fire
+    c.buttons = BTN_AIM;
+    for (int i = 0; i < 15; ++i) { w.runPlayerCmd(a, c); w.tick(); }
+    c.buttons = BTN_ATTACK | BTN_AIM;
     for (int i = 0; i < 20; ++i) { w.runPlayerCmd(a, c); w.tick(); }
     CHECK(P[b].health < 100);
-    CHECK(P[a].ammo[WP_RIFLE] < 10);
+    CHECK(P[a].ammo[WP_SNIPER] < 10);
     P[b].health = 10;
     P[a].weaponReadyMs = 0;
     for (int i = 0; i < 5; ++i) { w.runPlayerCmd(a, c); w.tick(); }

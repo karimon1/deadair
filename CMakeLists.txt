@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(SlopArena VERSION 1.2.0 LANGUAGES C CXX)
+project(SlopArena VERSION 1.3.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -42,12 +42,12 @@ endif()
 add_library(deadair_shared STATIC
   src/core/log.cpp src/core/fs.cpp src/core/config.cpp
   src/physics/collision.cpp src/physics/pmove.cpp
-  src/gameplay/map.cpp src/gameplay/game_world.cpp
+  src/gameplay/map.cpp src/gameplay/game_world.cpp src/gameplay/hitbox.cpp
   src/networking/protocol.cpp src/networking/net_common.cpp src/networking/discovery.cpp
   src/bots/navgraph.cpp src/bots/bot.cpp
   src/server/server.cpp
   src/client/client_session.cpp
-  src/assets/mesh_builder.cpp src/assets/prop_models.cpp
+  src/assets/mesh_builder.cpp src/assets/player_rig.cpp src/assets/prop_models.cpp
   src/utilities/png_write.cpp src/utilities/process.cpp)
 target_include_directories(deadair_shared PUBLIC src include)
 target_link_libraries(deadair_shared PUBLIC enet Threads::Threads)
@@ -95,7 +95,7 @@ endif()
 if(DEADAIR_BUILD_TESTS)
   enable_testing()
   add_executable(deadair_tests tests/test_main.cpp tests/test_physics.cpp tests/test_protocol.cpp
-    tests/test_gameplay.cpp tests/test_network.cpp)
+    tests/test_gameplay.cpp tests/test_weapons.cpp tests/test_network.cpp)
   target_link_libraries(deadair_tests PRIVATE deadair_shared)
   target_compile_options(deadair_tests PRIVATE ${DA_WARNINGS})
   add_test(NAME unit_and_integration COMMAND deadair_tests WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
@@ -116,7 +116,12 @@ include(GNUInstallDirs)
 install(TARGETS deadair_server RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 if(DEADAIR_BUILD_CLIENT)
   install(TARGETS deadair RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-  install(FILES packaging/deadair.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
-  install(FILES packaging/deadair.png DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/64x64/apps OPTIONAL)
+  if(UNIX)
+    # the player-facing command; the binary keeps its original name
+    install(CODE "execute_process(COMMAND \"\${CMAKE_COMMAND}\" -E create_symlink deadair
+      \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}/sloparena\")")
+  endif()
+  install(FILES packaging/sloparena.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+  install(FILES packaging/deadair.png DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/64x64/apps RENAME sloparena.png OPTIONAL)
 endif()
 install(DIRECTORY shaders maps assets config DESTINATION ${CMAKE_INSTALL_DATADIR}/deadair)

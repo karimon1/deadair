@@ -32,6 +32,8 @@ public:
     PostFrameFx frameFx(const ClientSession& s) const;
     void addChat(const std::string& line);
     float aimPitchOffset() const { return aimPitch_; }
+    float ads() const { return ads_; }    // 0 hip .. 1 aimed
+    float zoom() const { return zoom_; }  // current magnification (look sensitivity is divided by it)
     void debugMuzzleFlash() { muzzleFlash_ = 1.0f; muzzlePhase_ = 137.0f; }
 
     std::deque<KillFeedEntry> killFeed;
@@ -46,7 +48,7 @@ private:
     struct PlayerFx {
         float hitFlash = 0;
         float deadSince = -1;
-        float animPhase = 0;
+        RigAnim anim;
         float stepAccum = 0;
         bool wasAlive = true;
         bool wasOnGround = true;
@@ -54,7 +56,7 @@ private:
     void handleEvent(const GameEvent& e, ClientSession& s, float time);
     void handleLocal(const LocalEvent& e, ClientSession& s);
     void centerMsg(const std::string& t, const std::string& sub, float dur, Vec4 color);
-    Vec3 gunPos(float yaw, float pitch) const;
+    Vec3 muzzlePos(int weapon) const;  // own gun, matching the first-person model
     Vec3 eyePos_;
     float eyeHeight_ = 48.0f;
     float localYaw_ = 0, localPitch_ = 0;
@@ -72,10 +74,13 @@ private:
     float bobPhase_ = 0, bobAmount_ = 0;
     float landDip_ = 0, kick_ = 0, weaponLower_ = 0, muzzleFlash_ = 0;
     float aimPitch_ = 0, muzzlePhase_ = 0;
-    float ads_ = 0;
+    float ads_ = 0, zoom_ = 1;
+    float sinceShot_ = 99;   // drives the bolt animation
+    float nameAge_ = 99;     // time since the held weapon changed
     float recoilVelocity_ = 0;
     float damageFx_ = 0, flashFx_ = 0, glitchFx_ = 0, shake_ = 0, deathFx_ = 0;
     float hitMarker_ = 0, damageDir_ = 0;
+    bool hitMarkerHead_ = false;
     float stepAccum_ = 0;
     float rollSmooth_ = 0;
     int lastHealth_ = 100;

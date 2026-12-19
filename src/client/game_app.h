@@ -11,6 +11,7 @@
 #include "audio/audio.h"
 #include "client/client_session.h"
 #include "client/game_view.h"
+#include "client/weapon_input.h"
 #include "core/config.h"
 #include "networking/discovery.h"
 #include "renderer/renderer.h"
@@ -45,6 +46,12 @@ private:
     void handleKey(SDL_Scancode sc, bool down, bool repeat);
     InputSample gatherInput();
     bool bindingDown(int binding) const;
+    bool acceptsInput() const { return state_ == AppState::InGame && !menuOpen_ && !chatting_ && focused_; }
+    bool adsHeld() const;
+    bool fireHeld() const;
+    void selectWeapon(int w);
+    void pressGameBind(int code);
+    void onWheel(const SDL_MouseWheelEvent& e);
     void openGamepad(SDL_JoystickID id);
     void updateMouseCapture();
 
@@ -119,7 +126,9 @@ private:
     float yaw_ = 0, pitch_ = 0;
     float appliedAimRecoil_ = 0;
     int wishWeapon_ = 0;
-    int wheelPulse_ = 0;
+    int wheelPulse_ = 0;        // wheel direction acting as a held control...
+    float wheelPulseLeft_ = 0;  // ...for this long, so that a simulation tick always sees it
+    WheelNotches wheel_;
     bool chatting_ = false;
     std::string chatBuf_;
     bool showScores_ = false;

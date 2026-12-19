@@ -185,7 +185,7 @@ spawn -250 193 0    0
 # ============================================================ ITEMS
 item mega 0 192 0
 item launcher -960 0 0
-item rifle 0 192 840
+item sniper 0 192 840
 item armor -200 0 -656
 item health -680 0 300
 item health -680 0 -300
@@ -197,8 +197,8 @@ item shard -448 192 100
 item shard -800 0 -640
 item ammo_launcher 448 0 448
 item ammo_launcher -800 0 -500
-item ammo_rifle 200 192 440
-item ammo_rifle -300 224 840
+item ammo_sniper 200 192 440
+item ammo_sniper -300 224 840
 item ammo_noise -400 0 0
 item ammo_noise 128 0 -656
 item static_rifle -900 0 160

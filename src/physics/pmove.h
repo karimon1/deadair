@@ -19,6 +19,7 @@ enum Buttons : uint8_t {
     BTN_ATTACK = 1 << 1,
     BTN_CROUCH = 1 << 2,
     BTN_USE = 1 << 3,
+    BTN_AIM = 1 << 4,  // optic raised (weapon accuracy only; no effect on movement)
 };
 
 // One tick of player input.

@@ -111,14 +111,14 @@ TEST(net_two_clients_synchronize_gameplay) {
     CHECK(a.pingMs() >= 0 && a.bytesInPerSec() > 0);
 
     // ---- combat synchronization: ALPHA kills BRAVO; both clients learn about it
-    w.players()[a.clientId()].hasWeapon[WP_RIFLE] = true;
-    w.players()[a.clientId()].ammo[WP_RIFLE] = 10;
+    w.players()[a.clientId()].hasWeapon[WP_SNIPER] = true;
+    w.players()[a.clientId()].ammo[WP_SNIPER] = 10;
     w.players()[b.clientId()].spawnProtectMs = 0;
     w.players()[b.clientId()].health = 1;
     h.pump(6.0, [&] { return w.matchState() == MatchState::Live; });  // warmup end respawns everyone
     CHECK(w.matchState() == MatchState::Live);
-    w.players()[a.clientId()].hasWeapon[WP_RIFLE] = true;
-    w.players()[a.clientId()].ammo[WP_RIFLE] = 10;
+    w.players()[a.clientId()].hasWeapon[WP_SNIPER] = true;
+    w.players()[a.clientId()].ammo[WP_SNIPER] = 10;
     w.players()[b.clientId()].spawnProtectMs = 0;
     w.players()[b.clientId()].health = 1;
     // place both under the west balcony with a clear line of sight (server-side teleport)
@@ -136,9 +136,10 @@ TEST(net_two_clients_synchronize_gameplay) {
         Vec3 d = pb - pa;
         h.inputs[0].yaw = std::atan2(d.z, d.x) * kRad2Deg;
         h.inputs[0].pitch = std::atan2(d.y, std::sqrt(d.x * d.x + d.z * d.z)) * kRad2Deg;
-        h.inputs[0].weapon = WP_RIFLE;
+        h.inputs[0].weapon = WP_SNIPER;
+        h.inputs[0].buttons = BTN_AIM;
         h.pump(0.6);
-        h.inputs[0].buttons = BTN_ATTACK;
+        h.inputs[0].buttons = BTN_ATTACK | BTN_AIM;
         h.pump(0.5, [&] { return !w.players()[b.clientId()].alive; });
         h.inputs[0].buttons = 0;
         h.pump(0.5);
@@ -300,5 +301,96 @@ TEST(net_duplicate_names_are_made_unique) {
     CHECK(na == "TWIN(2)" || nb == "TWIN(2)");
     a.disconnect();
     b.disconnect();
+    h.sv.stop();
+}
+
+TEST(net_headshot_reported_identically_to_every_client) {
+    Harness h;
+    std::string err;
+    CHECK(h.sv.start(testConfig(37986), err));
+    ClientSession a, b;
+    CHECK(a.connect("127.0.0.1", 37986, "SHOOTER", err));
+    CHECK(b.connect("127.0.0.1", 37986, "TARGET", err));
+    h.clients = {&a, &b};
+    h.inputs.resize(2);
+    h.pump(4.0, [&] { return a.inGame() && b.inGame(); });
+    CHECK(a.inGame() && b.inGame());
+    if (!a.inGame() || !b.inGame()) return;
+    GameWorld& w = *h.sv.world();
+    h.pump(6.0, [&] { return w.matchState() == MatchState::Live; });
+    Player &pa = w.players()[a.clientId()], &pb = w.players()[b.clientId()];
+    pa.hasWeapon[WP_SNIPER] = true;
+    pa.ammo[WP_SNIPER] = 5;
+    pa.pm = pb.pm = PlayerMove{};
+    pa.pm.origin = {-420, 0.5f, 250};
+    pb.pm.origin = {-420, 0.5f, -250};
+    pa.history.clear();
+    pb.history.clear();
+    pb.spawnProtectMs = 0;
+    CHECK(pb.health == 100 && pb.armor == 0);
+    Vec3 d = pb.pm.origin + Vec3{0, 52, 0} - pa.eye();
+    h.inputs[0].yaw = std::atan2(d.z, d.x) * kRad2Deg;
+    h.inputs[0].pitch = std::atan2(d.y, std::sqrt(d.x * d.x + d.z * d.z)) * kRad2Deg;
+    h.inputs[0].weapon = WP_SNIPER;
+    h.inputs[0].buttons = BTN_AIM;
+    h.pump(0.6);
+    a.takeEvents();
+    b.takeEvents();
+    h.inputs[0].buttons = BTN_AIM | BTN_ATTACK;
+    h.pump(1.0, [&] { return !pb.alive; });
+    h.inputs[0].buttons = 0;
+    CHECK(!pb.alive);
+    h.pump(0.3);
+    const int expected = (int)std::lround(weaponDef(WP_SNIPER).damage * weaponDef(WP_SNIPER).headMul);
+    for (ClientSession* c : {&a, &b}) {
+        int shots = 0, hits = 0, kills = 0;
+        for (const GameEvent& e : c->takeEvents()) {
+            bool head = e.flags & EVF_HEADSHOT;
+            if (e.type == EventType::Shot && e.b == SHOT_PLAYER && head) ++shots;
+            if (e.type == EventType::Hit && e.a == a.clientId() && e.b == b.clientId() && head && e.c == expected) ++hits;
+            if (e.type == EventType::Kill && e.a == a.clientId() && e.b == b.clientId() && head && e.c == WP_SNIPER) ++kills;
+        }
+        CHECK(shots == 1);
+        CHECK(hits == 1);
+        CHECK(kills == 1);
+    }
+    a.disconnect();
+    b.disconnect();
+    h.sv.stop();
+}
+
+TEST(net_older_protocol_is_rejected) {
+    Harness h;
+    std::string err;
+    CHECK(h.sv.start(testConfig(37987), err));
+    netInit();
+    ENetHost* old = enet_host_create(nullptr, 1, kNumChannels, 0, 0);
+    ENetAddress addr;
+    enet_address_set_host_ip(&addr, "127.0.0.1");
+    addr.port = 37987;
+    enet_host_connect(old, &addr, kNumChannels, 0);
+    bool rejected = false, welcomed = false;
+    h.pump(4.0, [&] {
+        ENetEvent ev;
+        while (enet_host_service(old, &ev, 0) > 0) {
+            if (ev.type == ENET_EVENT_TYPE_CONNECT) {
+                HelloMsg hello;
+                hello.protocol = kProtocolVersion - 1;
+                hello.name = "OLD";
+                ByteWriter w;
+                writeHello(w, hello);
+                sendPacket(ev.peer, kChannelReliable, w, true);
+            } else if (ev.type == ENET_EVENT_TYPE_RECEIVE) {
+                rejected |= ev.packet->data[0] == (uint8_t)MsgType::S_Reject;
+                welcomed |= ev.packet->data[0] == (uint8_t)MsgType::S_Welcome;
+                enet_packet_destroy(ev.packet);
+            }
+        }
+        return rejected || welcomed;
+    });
+    CHECK(rejected);
+    CHECK(!welcomed);
+    enet_host_destroy(old);
+    netShutdown();
     h.sv.stop();
 }

@@ -24,8 +24,8 @@ const char* kBindCvars[B_COUNT] = {"bind_forward", "bind_back",   "bind_left", "
                                    "bind_jump_mouse", "bind_crouch", "bind_weapon1", "bind_weapon2", "bind_weapon3", "bind_weapon4", "bind_weapon5", "bind_nextweapon",
                                    "bind_scores", "bind_chat", "bind_fire", "bind_ads"};
 const char* kBindDefaults[B_COUNT] = {"W", "S", "A", "D", "Space", "Left Alt", "Left Ctrl", "1", "2", "3", "4", "5", "Q", "Tab", "T", "Mouse 1", "Mouse 2"};
-const char* kBindLabels[B_COUNT] = {"FORWARD", "BACK", "STRAFE LEFT", "STRAFE RIGHT", "JUMP", "ALT JUMP", "CROUCH", "NOISE CARBINE",
-                                    "SIGNAL MORTAR", "BROADCAST RIFLE", "STATIC RIFLE", "SHORTWAVE CARBINE", "NEXT WEAPON", "ROSTER", "CHAT", "FIRE", "AIM DOWN SIGHTS"};
+const char* kBindLabels[B_COUNT] = {"FORWARD", "BACK", "STRAFE LEFT", "STRAFE RIGHT", "JUMP", "ALT JUMP", "CROUCH", "DROPOUT",
+                                    "BLACKOUT", "SIGNOFF", "HARDLINE", "CROSSTALK", "NEXT WEAPON", "ROSTER", "CHAT", "FIRE", "AIM / SCOPE"};
 
 int parseBinding(const std::string& name) {
     if (name == "Mouse 1") return -1;
@@ -116,7 +116,7 @@ void defaults(Config& c) {
     def("sp_timelimit", "10");
     def("sp_fraglimit", "20");
     def("sp_map", "sublevel9");
-    def("host_name", "DEAD AIR LISTENING POST");
+    def("host_name", "SLOPARENA LISTENING POST");
     def("host_port", "27960");
     def("host_maxplayers", "8");
     def("host_bots", "2");
@@ -151,6 +151,14 @@ void GameApp::loadConfig(int argc, char** argv) {
     // shipped defaults, then the user's saved settings, then the command line
     cfg_.loadFile(fsDataPath("config/client.cfg"));
     cfg_.loadFile(fsUserDir() + "/client.cfg");
+    // Up to 1.1 the right mouse button was the second jump key. Saved settings from then would both
+    // jump and aim on it; move only that leftover default.
+    if (cfg_.getString("bind_jump_mouse") == "Mouse 2" && cfg_.getString("bind_ads") == "Mouse 2") {
+        cfg_.set("bind_jump_mouse", kBindDefaults[B_ALTJUMP]);
+        for (int b = 0; b < B_COUNT; ++b)
+            if (b != B_ALTJUMP && cfg_.getString(kBindCvars[b]) == kBindDefaults[B_ALTJUMP]) cfg_.set("bind_jump_mouse", "");
+        LOGI("Mouse 2 was bound to both jump and aim; alternate jump is now '%s'", cfg_.getString("bind_jump_mouse").c_str());
+    }
     fileCfg_ = cfg_;
     argCfg_.applyArgs(argc, argv);
     cfg_.applyArgs(argc, argv);
@@ -161,7 +169,7 @@ void GameApp::saveConfig() {
     Config out;
     for (const auto& [k, v] : cfg_.all()) {
         // launch-only / automation arguments are never persisted
-        static const char* kTransient[] = {"autostart", "connect", "attract_spawn", "attract_cam", "screenshot", "screenshot_at", "quit_after", "debug_muzzle_at", "debug_ads", "log", "log_debug", "data", "config"};
+        static const char* kTransient[] = {"autostart", "connect", "attract_spawn", "attract_cam", "screenshot", "screenshot_at", "quit_after", "debug_muzzle_at", "debug_ads", "debug_weapon", "debug_fire", "debug_aim", "debug_lineup", "log", "log_debug", "data", "config"};
         if (std::find(std::begin(kTransient), std::end(kTransient), k) != std::end(kTransient)) continue;
         // a command-line override that was not changed in the menus applies to this run only
         if (argCfg_.has(k) && argCfg_.getString(k) == v) {
@@ -258,6 +266,7 @@ bool GameApp::init(int argc, char** argv) {
     autoQuitAt_ = cfg_.getFloat("quit_after", -1);
     debugMuzzleAt_ = cfg_.getFloat("debug_muzzle_at", -1);
 
+    SDL_SetAppMetadata("SLOPARENA", DEADAIR_VERSION_STRING, "sloparena");  // window class / app id
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_GAMEPAD)) {
         LOGE("SDL_Init failed: %s", SDL_GetError());
         return false;
@@ -386,6 +395,54 @@ bool GameApp::bindingDown(int binding) const {
     return false;
 }
 
+bool GameApp::adsHeld() const {
+    if (!acceptsInput()) return false;
+    return cfg_.getBool("debug_ads") || bindingDown(binds_[B_ADS]) ||
+           (gamepad_ && SDL_GetGamepadAxis(gamepad_, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 10000);
+}
+
+bool GameApp::fireHeld() const {
+    if (!acceptsInput()) return false;
+    return cfg_.getBool("debug_fire") || bindingDown(binds_[B_FIRE]) ||
+           (gamepad_ && SDL_GetGamepadAxis(gamepad_, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 10000);
+}
+
+void GameApp::selectWeapon(int w) {
+    if (session_.lastSnapshot().weaponMask & (1 << w)) wishWeapon_ = w;
+}
+
+// One press of a bound key or mouse button during play (movement and fire are polled instead).
+void GameApp::pressGameBind(int code) {
+    for (int w = 0; w < WP_COUNT; ++w)
+        if (code == binds_[B_W1 + w]) selectWeapon(w);
+    if (code == binds_[B_NEXTW]) wishWeapon_ = cycleWeapon(wishWeapon_, session_.lastSnapshot().weaponMask, 1);
+    if (code == binds_[B_CHAT] && kind_ != SessionKind::SinglePlayer) {
+        chatting_ = true;
+        chatBuf_.clear();
+        SDL_StartTextInput(window_);
+        updateMouseCapture();
+    }
+}
+
+void GameApp::onWheel(const SDL_MouseWheelEvent& e) {
+    int notches = wheel_.add(e.direction == SDL_MOUSEWHEEL_FLIPPED ? -e.y : e.y);
+    if (notches == 0) return;
+    bool up = notches > 0;
+    int code = up ? kBindWheelUp : kBindWheelDown;
+    int slots[WP_COUNT];
+    for (int w = 0; w < WP_COUNT; ++w) slots[w] = binds_[B_W1 + w];
+    bool otherUse = false;
+    for (int b = 0; b < B_COUNT; ++b) otherUse |= binds_[b] == code && b != B_NEXTW && (b < B_W1 || b > B_W5);
+    if (otherUse) {
+        wheelPulse_ = code;
+        wheelPulseLeft_ = 1.5f * kTickDt;
+        if (binds_[B_CHAT] == code) pressGameBind(code);
+        return;
+    }
+    uint8_t mask = session_.lastSnapshot().weaponMask;
+    for (int i = 0; i < std::abs(notches); ++i) wishWeapon_ = wheelWeapon(up, slots, binds_[B_NEXTW], false, wishWeapon_, mask);
+}
+
 void GameApp::handleEvent(const SDL_Event& e) {
     // dev capture mode (--attract_spawn=N): the tour runs untouched by keyboard/mouse input
     if ((cfg_.has("attract_spawn") || cfg_.has("attract_cam")) && e.type != SDL_EVENT_QUIT && e.type != SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) return;
@@ -437,14 +494,8 @@ void GameApp::handleEvent(const SDL_Event& e) {
                 if (!pressed) break;
                 if (button == SDL_GAMEPAD_BUTTON_START) openInGameMenu();
                 if (button == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER || button == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER ||
-                    button == SDL_GAMEPAD_BUTTON_NORTH) {
-                    int direction = button == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER ? -1 : 1;
-                    uint8_t mask = session_.lastSnapshot().weaponMask;
-                    for (int i = 1; i <= WP_COUNT; ++i) {
-                        int w = ((wishWeapon_ + direction * i) % WP_COUNT + WP_COUNT) % WP_COUNT;
-                        if (mask & (1 << w)) { wishWeapon_ = w; break; }
-                    }
-                }
+                    button == SDL_GAMEPAD_BUTTON_NORTH)
+                    wishWeapon_ = cycleWeapon(wishWeapon_, session_.lastSnapshot().weaponMask, button == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER ? -1 : 1);
             }
             break;
         }
@@ -465,7 +516,7 @@ void GameApp::handleEvent(const SDL_Event& e) {
             if (menuOpen_) {
                 menu_.mouseMove(e.motion.x * winW_ / std::max(1.0f, (float)winW_), e.motion.y);
             } else if (state_ == AppState::InGame && !chatting_) {
-                float sens = cfg_.getFloat("cl_sensitivity", 2.2f) * 0.022f;
+                float sens = cfg_.getFloat("cl_sensitivity", 2.2f) * 0.022f / view_.zoom();
                 yaw_ = angleNormalize180(yaw_ + e.motion.xrel * sens);
                 pitch_ -= e.motion.yrel * sens * (cfg_.getBool("cl_invert") ? -1.0f : 1.0f);
                 pitch_ = clampf(pitch_, -89.0f, 89.0f);
@@ -494,19 +545,8 @@ void GameApp::handleEvent(const SDL_Event& e) {
                 menu_.mouseClick(e.button.x * sx, e.button.y * sy, e.button.button == SDL_BUTTON_RIGHT);
             } else if (state_ == AppState::InGame && !menuOpen_ && !chatting_) {
                 int pressed = -(int)e.button.button;
-                uint8_t mask = session_.lastSnapshot().weaponMask;
-                if (pressed == binds_[B_W1]) wishWeapon_ = WP_NOISE;
-                if (pressed == binds_[B_W2] && (mask & (1 << WP_LAUNCHER))) wishWeapon_ = WP_LAUNCHER;
-                if (pressed == binds_[B_W3] && (mask & (1 << WP_RIFLE))) wishWeapon_ = WP_RIFLE;
-                if (pressed == binds_[B_W4] && (mask & (1 << WP_STATIC_RIFLE))) wishWeapon_ = WP_STATIC_RIFLE;
-                if (pressed == binds_[B_W5] && (mask & (1 << WP_CUTTER))) wishWeapon_ = WP_CUTTER;
-                if (pressed == binds_[B_NEXTW]) {
-                    for (int i = 1; i <= WP_COUNT; ++i) { int w = (wishWeapon_ + i) % WP_COUNT; if (mask & (1 << w)) { wishWeapon_ = w; break; } }
-                }
+                pressGameBind(pressed);
                 if (pressed == binds_[B_SCORES]) showScores_ = true;
-                if (pressed == binds_[B_CHAT] && kind_ != SessionKind::SinglePlayer) {
-                    chatting_ = true; chatBuf_.clear(); SDL_StartTextInput(window_); updateMouseCapture();
-                }
             }
             break;
         case SDL_EVENT_MOUSE_BUTTON_UP:
@@ -526,24 +566,8 @@ void GameApp::handleEvent(const SDL_Event& e) {
                 }
             } else if (menuOpen_) {
                 menu_.wheel(e.wheel.y > 0 ? 1 : (e.wheel.y < 0 ? -1 : 0));
-            } else if (state_ == AppState::InGame) {
-                wheelPulse_ = e.wheel.y > 0 ? -6 : -7;
-                uint8_t mask = session_.lastSnapshot().weaponMask;
-                int step = e.wheel.y > 0 ? -1 : 1;
-                if ((e.wheel.y > 0 && binds_[B_W1] == -6) || (e.wheel.y < 0 && binds_[B_W1] == -7)) wishWeapon_ = WP_NOISE;
-                if ((e.wheel.y > 0 && binds_[B_W2] == -6) || (e.wheel.y < 0 && binds_[B_W2] == -7)) wishWeapon_ = WP_LAUNCHER;
-                if ((e.wheel.y > 0 && binds_[B_W3] == -6) || (e.wheel.y < 0 && binds_[B_W3] == -7)) wishWeapon_ = WP_RIFLE;
-                if ((e.wheel.y > 0 && binds_[B_W4] == -6) || (e.wheel.y < 0 && binds_[B_W4] == -7)) wishWeapon_ = WP_STATIC_RIFLE;
-                if ((e.wheel.y > 0 && binds_[B_W5] == -6) || (e.wheel.y < 0 && binds_[B_W5] == -7)) wishWeapon_ = WP_CUTTER;
-                if ((e.wheel.y > 0 && binds_[B_CHAT] == -6) || (e.wheel.y < 0 && binds_[B_CHAT] == -7)) {
-                    if (kind_ != SessionKind::SinglePlayer) { chatting_ = true; chatBuf_.clear(); SDL_StartTextInput(window_); updateMouseCapture(); }
-                }
-                int dir = e.wheel.y > 0 ? -1 : 1;
-                if ((e.wheel.y > 0 && binds_[B_NEXTW] == -6) || (e.wheel.y < 0 && binds_[B_NEXTW] == -7)) dir = 1;
-                else if ((e.wheel.y < 0 && binds_[B_NEXTW] == -6) || (e.wheel.y > 0 && binds_[B_NEXTW] == -7)) dir = -1;
-                if (binds_[B_NEXTW] != -6 && binds_[B_NEXTW] != -7) step = dir;
-                else step = dir;
-                for (int i = 1; i <= WP_COUNT; ++i) { int w = ((wishWeapon_ + step * i) % WP_COUNT + WP_COUNT) % WP_COUNT; if (mask & (1 << w)) { wishWeapon_ = w; break; } }
+            } else if (state_ == AppState::InGame && !chatting_) {
+                onWheel(e.wheel);
             }
             break;
         default: break;
@@ -661,27 +685,7 @@ void GameApp::handleKey(SDL_Scancode sc, bool down, bool repeat) {
         if (state_ != AppState::InGame) return;
         if ((int)sc == binds_[B_SCORES]) showScores_ = down;
         if (!down || repeat) return;
-        uint8_t mask = session_.lastSnapshot().weaponMask;
-        if ((int)sc == binds_[B_W1]) wishWeapon_ = WP_NOISE;
-        if ((int)sc == binds_[B_W2] && (mask & (1 << WP_LAUNCHER))) wishWeapon_ = WP_LAUNCHER;
-        if ((int)sc == binds_[B_W3] && (mask & (1 << WP_RIFLE))) wishWeapon_ = WP_RIFLE;
-        if ((int)sc == binds_[B_W4] && (mask & (1 << WP_STATIC_RIFLE))) wishWeapon_ = WP_STATIC_RIFLE;
-        if ((int)sc == binds_[B_W5] && (mask & (1 << WP_CUTTER))) wishWeapon_ = WP_CUTTER;
-        if ((int)sc == binds_[B_NEXTW]) {
-            for (int i = 1; i <= WP_COUNT; ++i) {
-                int w = (wishWeapon_ + i) % WP_COUNT;
-                if (mask & (1 << w)) {
-                    wishWeapon_ = w;
-                    break;
-                }
-            }
-        }
-        if ((int)sc == binds_[B_CHAT] && kind_ != SessionKind::SinglePlayer) {
-            chatting_ = true;
-            chatBuf_.clear();
-            SDL_StartTextInput(window_);
-            updateMouseCapture();
-        }
+        pressGameBind((int)sc);
     } else if (state_ == AppState::Menu && down && !repeat && sc == SDL_SCANCODE_ESCAPE && !menuOpen_) {
         openMainMenu();
     }
@@ -692,7 +696,7 @@ InputSample GameApp::gatherInput() {
     in.yaw = yaw_;
     in.pitch = pitch_;
     in.weapon = (uint8_t)wishWeapon_;
-    if (state_ != AppState::InGame || menuOpen_ || chatting_ || !focused_) { wheelPulse_ = 0; return in; }
+    if (!acceptsInput()) { wheelPulse_ = 0; return in; }
     auto held = [&](Bind b) { return bindingDown(binds_[b]) || (binds_[b] == wheelPulse_ && wheelPulse_ != 0); };
     float padForward = 0, padRight = 0;
     if (gamepad_) {
@@ -708,9 +712,11 @@ InputSample GameApp::gatherInput() {
     in.forward = clampf((held(B_FORWARD) ? 1.0f : 0.0f) - (held(B_BACK) ? 1.0f : 0.0f) + padForward, -1, 1);
     in.right = clampf((held(B_RIGHT) ? 1.0f : 0.0f) - (held(B_LEFT) ? 1.0f : 0.0f) + padRight, -1, 1);
     if (held(B_CROUCH) || (gamepad_ && SDL_GetGamepadButton(gamepad_, SDL_GAMEPAD_BUTTON_EAST))) in.buttons |= BTN_CROUCH;
-    if (held(B_FIRE) || (gamepad_ && SDL_GetGamepadAxis(gamepad_, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 10000)) in.buttons |= BTN_ATTACK;
+    if (held(B_FIRE) || fireHeld()) in.buttons |= BTN_ATTACK;
     if (held(B_JUMP) || held(B_ALTJUMP) || (gamepad_ && SDL_GetGamepadButton(gamepad_, SDL_GAMEPAD_BUTTON_SOUTH))) in.buttons |= BTN_JUMP;
-    wheelPulse_ = 0;
+    if (adsHeld()) in.buttons |= BTN_AIM;
+    wheelPulseLeft_ -= frameDt_;
+    if (wheelPulseLeft_ <= 0) wheelPulse_ = 0;
     return in;
 }
 
@@ -904,6 +910,18 @@ void GameApp::updateSession(double dt) {
             pitch_ = 0;
             wishWeapon_ = session_.lastSnapshot().weapon;
         }
+        // follow the server's switch away from an empty weapon
+        const SnapshotMsg& sn = session_.lastSnapshot();
+        if (sn.weapon != wishWeapon_ && sn.ammo[wishWeapon_] == 0 && sn.ammo[sn.weapon] > 0 && fireHeld()) wishWeapon_ = sn.weapon;
+        if (localServer_ && cfg_.has("debug_weapon")) {  // dev (local loop only): hold weapon N, optionally at a fixed view
+            int w = std::clamp(cfg_.getInt("debug_weapon"), 0, WP_COUNT - 1);
+            Player& me = localServer_->world()->players()[session_.clientId()];
+            me.hasWeapon[w] = true;
+            me.ammo[w] = weaponDef(w).maxAmmo;
+            selectWeapon(w);
+            float ay, ap;
+            if (std::sscanf(cfg_.getString("debug_aim").c_str(), "%f,%f", &ay, &ap) == 2) { yaw_ = ay; pitch_ = ap; }
+        }
         // drop the wish if the weapon was lost (death)
         if (!(session_.lastSnapshot().weaponMask & (1 << wishWeapon_))) wishWeapon_ = session_.lastSnapshot().weapon;
     } else if (state_ == AppState::Connecting) {
@@ -923,7 +941,7 @@ void GameApp::frame(double dt) {
             return a <= dead ? 0.0f : std::copysign((a - dead) / (1.0f - dead), v);
         };
         float lookX = stick(SDL_GAMEPAD_AXIS_RIGHTX), lookY = stick(SDL_GAMEPAD_AXIS_RIGHTY);
-        float rate = cfg_.getFloat("cl_sensitivity", 2.2f) * 95.0f * (float)dt;
+        float rate = cfg_.getFloat("cl_sensitivity", 2.2f) * 95.0f * (float)dt / view_.zoom();
         yaw_ = angleNormalize180(yaw_ + lookX * rate);
         pitch_ -= lookY * rate * (cfg_.getBool("cl_invert") ? -1.0f : 1.0f);
         pitch_ = clampf(pitch_, -89.0f, 89.0f);
@@ -1076,9 +1094,7 @@ void GameApp::renderLoading(const std::string& title, const std::string& detail,
 void GameApp::renderGame(float t) {
     SceneView v;
     float aspect = (float)winW_ / std::max(1, winH_);
-    bool ads = cfg_.getBool("debug_ads") || bindingDown(binds_[B_ADS]) ||
-               (gamepad_ && SDL_GetGamepadAxis(gamepad_, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 10000);
-    view_.update(frameDt_, t, session_, yaw_, pitch_, wishWeapon_, ads);
+    view_.update(frameDt_, t, session_, yaw_, pitch_, wishWeapon_, adsHeld());
     if (!debugMuzzleDone_ && debugMuzzleAt_ >= 0 && time_ >= debugMuzzleAt_) {
         view_.debugMuzzleFlash();
         debugMuzzleDone_ = true;
@@ -1087,6 +1103,21 @@ void GameApp::renderGame(float t) {
     pitch_ = clampf(pitch_ + recoilDelta, -89.0f, 89.0f);
     appliedAimRecoil_ = view_.aimPitchOffset();
     view_.buildScene(v, session_, yaw_, pitch_, t, aspect);
+    if (cfg_.has("debug_lineup")) {  // dev: character poses N units ahead (idle, run, strafe, crouch, air, back)
+        Vec3 f = anglesToForward(yaw_, 0), r = yawToRight(yaw_);
+        float dist = cfg_.getFloat("debug_lineup", 150);
+        for (int i = 0; i < 6; ++i) {
+            RenderPlayer p;
+            p.id = i;
+            p.origin = session_.localMove().origin + f * dist + r * ((i - 2.5f) * 46.0f);
+            p.yaw = yaw_ + (i == 5 ? 0.0f : 180.0f - (i - 2.5f) * 14.0f);
+            p.weapon = i % WP_COUNT;
+            p.color = playerColor(i);
+            p.velocity = i == 1 || i == 5 ? anglesToForward(p.yaw, 0) * 320.0f : (i == 2 ? yawToRight(p.yaw) * 300.0f : Vec3{});
+            for (int k = 0; k < 60; ++k) p.anim.update(t / 60.0f, p.velocity, p.yaw, i != 4, i == 3);
+            v.players.push_back(p);
+        }
+    }
     if (menuOpen_ && state_ == AppState::Menu) {
         renderer_.post.beginScene();
         glClearColor(0, 0, 0, 1);
@@ -1101,8 +1132,7 @@ void GameApp::renderGame(float t) {
     h.frameMs = frameMs_;
     h.showScores = showScores_;
     h.netGraph = cfg_.getBool("cl_netgraph", true);
-    h.crosshair = ads && session_.lastSnapshot().weapon == WP_NOISE ? 0 : cfg_.getInt("cl_crosshair", 1);
-    h.redDotAim = ads && session_.lastSnapshot().weapon == WP_NOISE ? 1.0f : 0.0f;
+    h.crosshair = cfg_.getInt("cl_crosshair", 1);
     h.chatting = chatting_;
     h.chatInput = chatBuf_;
     h.shaderError = renderer_.shaders.lastError().substr(0, 160);
@@ -1510,7 +1540,7 @@ std::shared_ptr<MenuPage> GameApp::controlsPage() {
         for (int b = 0; b < B_COUNT; ++b) cfg_.set(kBindCvars[b], kBindDefaults[b]);
         apply(); saveConfig(); setStatus("CONTROLS RESET");
     }));
-    p->items.push_back(label("HOLD JUMP TO BUNNY-HOP. INPUTS ARE USER ASSIGNABLE."));
+    p->items.push_back(label("HOLD JUMP TO BUNNY-HOP. WHEEL UP / DOWN CYCLES CARRIED WEAPONS UNLESS BOUND HERE."));
     return p;
 }
 

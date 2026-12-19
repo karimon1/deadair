@@ -35,13 +35,13 @@ Every packet starts with a `MsgType` byte. All fields are little-endian and writ
 | Type | Dir | Channel | Contents |
 |---|---|---|---|
 | `C_Hello` (1) | C→S | reliable | magic `DAIR`, protocol version, name, reconnect token |
-| `C_Input` (2) | C→S | unreliable | 1–8 `UserCmd`s (seq, yaw, pitch, move, buttons, weapon, view time) |
+| `C_Input` (2) | C→S | unreliable | 1–8 `UserCmd`s (seq, yaw, pitch, move, buttons incl. `BTN_AIM`, weapon, view time) |
 | `C_Chat` (3) | C→S | reliable | text (sanitized to printable ASCII, max 120) |
 | `C_Command` (4) | C→S | reliable | restart / suicide / pause / unpause (permission-checked) |
 | `S_Welcome` (64) | S→C | reliable | client id, reconnect token, server name, map, limits, rules, server time |
 | `S_Reject` (65) | S→C | reliable | reason (full, version mismatch, ...) |
 | `S_Snapshot` (66) | S→C | unreliable | tick, server time, ack seq, match state, full own state, all players (quantized), projectiles, item mask |
-| `S_Events` (67) | S→C | reliable | shots, explosions, kills, pickups, hits, respawns, pads, countdown... |
+| `S_Events` (67) | S→C | reliable | shots, explosions, kills, pickups, hits, respawns, pads, countdown... (see "Events") |
 | `S_Scores` (68) | S→C | reliable | roster (frags, deaths, ping, bot flag) |
 | `S_Chat` (69) | S→C | reliable | sender id + text |
 
@@ -82,6 +82,41 @@ command's `viewTimeMs`, which already includes the client's interpolation delay.
 capped at **300 ms**, so players on very slow connections can't shoot far into the past.
 Projectiles are not rewound: they spawn at the current server time.
 
+## Hit zones, damage and accuracy
+
+All of this runs in `GameWorld` on the server; clients only display the result.
+
+* **Zones.** `src/gameplay/hitbox.*` gives each player a body volume (30 units wide, up to the neck)
+  and a head volume (13 units wide, 13.5 high). Both are lower when crouched. The ray is tested
+  against the rewound position and stance. Passing beside the head is a miss.
+* **Damage.** Body hits deal `WeaponDef::damage`, head hits multiply it by `headMul`. Armor then
+  absorbs half, rounded down, while it lasts. Splash damage has no zones.
+* **Aiming.** `BTN_AIM` raises the optic of a weapon that has one. The server times the raise
+  itself (180 ms) and narrows the spread from `spread` to `adsSpread`. A modified client cannot skip
+  it. Shots start at the eye and follow the yaw/pitch of the command; while aiming, the client
+  removes view bob, roll and shake so the screen center is that same line.
+* **View time.** `viewTimeMs` ahead of the server clock is treated as "now".
+
+## Events
+
+Each event is `type, a, b, c, flags, p0`, and `Shot` also carries `p1`. `flags` bit 0 is
+`EVF_HEADSHOT`; any other bit makes the message malformed.
+
+| Event | a | b | c | flags |
+|---|---|---|---|---|
+| `Shot` | shooter | 0 miss, 1 player, 2 world | weapon | headshot |
+| `Hit` | attacker | victim | damage before armor | headshot |
+| `Kill` | killer (255 = world) | victim | weapon | headshot |
+
+Events are broadcast reliably, so every client gets the same zone, damage and kill.
+
+## Protocol history
+
+| Version | Game | Change |
+|---|---|---|
+| 5 | 1.3.0 | event `flags` byte (headshots), one `Shot` event for all hitscan weapons, `BTN_AIM`, weapon slot 2 is now a sniper rifle |
+| 4 | 1.2.0 | ammo for five weapons in snapshots |
+
 ## Validation and abuse protection
 
 * **Bounded reads.** Every read is bounds-checked. A short or overlong message, a NaN or
@@ -96,8 +131,8 @@ Projectiles are not rewound: they spawn at the current server time.
   the weapon must be owned, and the refire timer is server-side.
 * **Hello rules.** Messages before `C_Hello`, or a duplicate hello, are strikes. A protocol
   version mismatch is rejected with a reason.
-  Protocol version 4 adds two weapon slots to snapshot ammo; version 3 clients and servers are
-  incompatible and must update together.
+  The current version is **5** (game 1.3.0). It is incompatible with version 4 (1.2.0) and older in
+  both directions; see "Protocol history".
 * **Text sanitizing.** Names and chat are stripped to printable ASCII and length-limited.
   Duplicate names get a suffix.
 
@@ -149,6 +184,8 @@ Lowering `sv_snaprate` reduces downstream bandwidth proportionally.
 
 * `tests/test_network.cpp` runs, in one process over real UDP sockets:
   - two-client sync with combat, checked against the server's ground truth
+  - a sniper headshot: both clients must receive the same shot, hit and kill events
+  - rejection of the previous protocol version
   - reconnect with score restore
   - server shutdown detection
   - malformed-client drop

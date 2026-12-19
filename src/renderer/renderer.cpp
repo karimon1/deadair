@@ -127,25 +127,20 @@ void Renderer::drawPlayer(Shader& s, const RenderPlayer& p, float time) {
     if (!p.alive) {
         float k = std::min(1.0f, p.deadTime / 0.35f);
         base = base * Mat4::translate({0, 3, 0}) * Mat4::rotateZ(-88.0f * k);
-    } else if (p.crouched) {
-        base = base * Mat4::scale({1, 0.68f, 1});
     }
-    float speed = std::sqrt(p.velocity.x * p.velocity.x + p.velocity.z * p.velocity.z);
-    float swing = p.onGround ? std::sin(p.animPhase) * std::min(1.0f, speed / 250.0f) * 38.0f : 25.0f;
-    Vec3 white{1, 1, 1};
+    const Vec3 white{1, 1, 1};
     float seed = (float)p.id * 0.731f;
-    drawModel(s, models.get(MDL_TORSO), base, light, white, p.hitFlash, 0, seed);
-    Mat4 head = base * Mat4::translate({0, 47, 0}) * Mat4::rotateZ(p.pitch * 0.4f) * Mat4::translate({0, -47, 0});
-    drawModel(s, models.get(MDL_HEAD), head, light, p.color, p.hitFlash, 1, seed);
-    drawModel(s, models.get(MDL_LEG), base * Mat4::translate({0, 28, -4.5f}) * Mat4::rotateZ(swing), light, white, p.hitFlash, 0, seed);
-    drawModel(s, models.get(MDL_LEG), base * Mat4::translate({0, 28, 4.5f}) * Mat4::rotateZ(p.onGround ? -swing : -10.0f), light, white,
-              p.hitFlash, 0, seed);
-    drawModel(s, models.get(MDL_ARM), base * Mat4::translate({0, 46, -11.5f}) * Mat4::rotateZ(-swing * 0.6f), light, white, p.hitFlash,
-              0, seed);
-    Mat4 aim = base * Mat4::translate({0, 46, 11.5f}) * Mat4::rotateZ(p.pitch);
-    drawModel(s, models.get(MDL_ARM), aim * Mat4::rotateZ(90.0f), light, white, p.hitFlash, 0, seed);
-    if (p.alive)
-        drawModel(s, models.get(ModelLibrary::weaponModel(p.weapon)), aim * Mat4::translate({19, 2, 0}), light, white, 0, 0, seed);
+    RigPose pose = poseRig(p.anim, p.alive ? p.pitch : 0.0f, p.alive ? time : 0.0f, seed);
+    auto part = [&](ModelId id, const Mat4& m, const Vec3& tint) { drawModel(s, models.get(id), base * m, light, tint, p.hitFlash, 0, seed); };
+    part(MDL_TORSO, pose.torso, p.color);  // the tint only reaches the tie, pocket square and mic pack
+    part(MDL_HEAD, pose.head, white);
+    for (int i = 0; i < 2; ++i) {
+        part(MDL_THIGH, pose.thigh[i], white);
+        part(MDL_SHIN, pose.shin[i], white);
+        part(MDL_UPPER_ARM, pose.upperArm[i], white);
+        part(MDL_FOREARM, pose.foreArm[i], white);
+    }
+    if (p.alive) drawModel(s, models.get(ModelLibrary::weaponModel(p.weapon)), base * pose.weapon, light, white, 0, 0, seed);
 }
 
 void Renderer::drawShadows(const SceneView& v) {
@@ -201,39 +196,44 @@ void Renderer::drawViewModel(const SceneView& v) {
     Vec3 fwd = c.forward();
     Vec3 right = normalize(cross(fwd, Vec3{0, 1, 0}));
     Vec3 up = cross(right, fwd);
-    // grip sits low on the right, barrel converging slightly toward the crosshair
-    Vec3 pos = c.pos + fwd * (19.0f + v.vm.offset.z - v.vm.kick * 3.0f) + right * (8.5f * (1.0f - v.vm.ads) + v.vm.offset.x) +
-               up * (-7.0f + 2.75f * v.vm.ads + v.vm.offset.y - v.vm.lower * 12.0f);
-    Mat4 m = Mat4::translate(pos) * Mat4::rotateY(c.yaw) * Mat4::rotateZ(c.pitch + v.vm.kick * 6.0f) * Mat4::rotateY(-4.0f) *
-             Mat4::scale({0.85f, 0.85f, 0.85f});
+    // Hip: grip low on the right, barrel converging slightly toward the crosshair. Aimed: the optic's
+    // axis lies exactly on the view axis, so the gun moves straight back under recoil.
+    const float scale = 0.85f, ads = v.vm.ads, hip = 1.0f - ads;
+    const Vec3 optic = v.vm.weapon == WP_SNIPER ? kScopeEyepiece : kReflexCenter;
+    const float opticDist = v.vm.weapon == WP_SNIPER ? 5.0f : 9.5f;
+    Vec3 hipPos = Vec3{19.0f, -7.0f, 8.5f} + Vec3{v.vm.offset.z, v.vm.offset.y, v.vm.offset.x};  // forward, up, right
+    Vec3 adsPos{opticDist - optic.x * scale, -optic.y * scale, -optic.z * scale};
+    Vec3 at = lerp(hipPos, adsPos, ads);
+    Vec3 pos = c.pos + fwd * (at.x - v.vm.kick * (3.0f - 1.8f * ads)) + right * at.z + up * (at.y - v.vm.lower * 12.0f);
+    Mat4 m = Mat4::translate(pos) * Mat4::rotateY(c.yaw) * Mat4::rotateZ(c.pitch + v.vm.kick * 6.0f * hip) *
+             Mat4::rotateY(-4.0f * hip) * Mat4::scale({scale, scale, scale});
     Vec3 light = world.lightAt(c.pos, styles_) + Vec3{1, 0.9f, 0.6f} * v.vm.flash;
     drawModel(*s, models.get(ModelLibrary::weaponModel(v.vm.weapon)), m, light, {1, 1, 1}, 0, 0, 0);
-    if (v.vm.weapon == WP_NOISE && v.vm.ads > 0.01f) {
-        // Blend a faint glass pane into the open sight hood; the red emitter remains visible
-        // through it. It is viewmodel-only and uses the existing model program.
-        glDisable(GL_DEPTH_TEST);
+    if (v.vm.weapon == WP_NOISE) {
+        // Nearly clear glass: the target must stay readable through it. The aiming point itself is
+        // drawn by the HUD at the exact screen center, like the collimated dot of a real sight.
         glDepthMask(GL_FALSE);
         glDisable(GL_CULL_FACE);
         glEnable(GL_BLEND);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-        s->set("uAlpha", 0.25f * v.vm.ads);
-        Mat4 lens = m * Mat4::translate({4.35f, 5.0f, 0});
-        drawModel(*s, models.get(MDL_WEAPON_REFLEX_LENS), lens, light, {1, 1, 1}, 0, 0, 0);
+        s->set("uAlpha", 0.07f);
+        drawModel(*s, models.get(MDL_WEAPON_REFLEX_LENS), m * Mat4::translate(kReflexCenter), light, {1, 1, 1}, 0, 0, 0);
         s->set("uAlpha", 1.0f);
         glDisable(GL_BLEND);
         glEnable(GL_CULL_FACE);
         glDepthMask(GL_TRUE);
-        glEnable(GL_DEPTH_TEST);
     }
-    if (v.vm.weapon == WP_STATIC_RIFLE || v.vm.weapon == WP_CUTTER) {
-        Mat4 bolt = m * Mat4::translate({2.0f - std::min(v.vm.kick, 1.8f) * 3.0f, 4.1f, 0});
+    if (v.vm.weapon == WP_STATIC_RIFLE || v.vm.weapon == WP_CUTTER || v.vm.weapon == WP_SNIPER) {
+        float travel = v.vm.weapon == WP_SNIPER ? v.vm.bolt * 5.0f : std::min(v.vm.kick, 1.8f) * 2.5f;
+        Mat4 bolt = m * Mat4::translate({3.0f - travel, v.vm.weapon == WP_SNIPER ? 2.9f : 2.0f, 0.8f});
         drawModel(*s, models.get(MDL_WEAPON_BOLT), bolt, light, {1, 1, 1}, 0, 0, 0);
     }
     if (v.vm.flash > 0.05f) {
-        const float muzzleX[WP_COUNT] = {10.0f, 14.0f, 28.0f, 30.0f, 24.0f};
-        Mat4 flame = m * Mat4::translate({muzzleX[std::clamp(v.vm.weapon, 0, WP_COUNT - 1)], 0, 0}) *
-                     Mat4::rotateX(v.vm.flashPhase * 53.0f) *
-                     Mat4::scale({0.8f + v.vm.flash * 0.8f, 1.2f + v.vm.flash * 0.7f, 1.2f + v.vm.flash * 0.7f});
+        const int w = std::clamp(v.vm.weapon, 0, WP_COUNT - 1);
+        const float size[WP_COUNT] = {0.75f, 1.6f, 1.7f, 1.25f, 1.0f};
+        // aimed shots keep the flame small so it does not cover the target
+        float k = size[w] * (0.6f + v.vm.flash * 0.5f) * (1.0f - 0.45f * ads);
+        Mat4 flame = m * Mat4::translate(kMuzzle[w]) * Mat4::rotateX(v.vm.flashPhase) * Mat4::scale({k, k, k});
         drawModel(*s, models.get(MDL_MUZZLE_FLASH), flame, {1.0f, 0.72f, 0.35f}, {1, 1, 1}, 0, 0, 0);
     }
     s->set("uFullbright", 0.0f);
@@ -294,12 +294,12 @@ void Renderer::renderScene(const SceneView& v) {
         for (const RenderItem& it : v.items) {
             if (!fr.sphereVisible(it.pos, 32.0f)) continue;
             float bob = std::sin(v.time * 2.2f + it.phase) * 3.0f + 10.0f;
-            float scale = (it.type == IT_LAUNCHER || it.type == IT_RIFLE || it.type == IT_STATIC_RIFLE || it.type == IT_SHORTWAVE_CARBINE) ? 1.5f : (it.type == IT_MEGA ? 1.2f : 1.0f);
+            float scale = (it.type == IT_LAUNCHER || it.type == IT_SNIPER || it.type == IT_STATIC_RIFLE || it.type == IT_SHORTWAVE_CARBINE) ? 1.5f : (it.type == IT_MEGA ? 1.2f : 1.0f);
             Mat4 m = Mat4::translate(it.pos + Vec3{0, bob, 0}) * Mat4::rotateY(v.time * 70.0f + it.phase * 50.0f) *
                      Mat4::scale({scale, scale, scale});
             Vec3 tint = white;
             if (it.type == IT_AMMO_LAUNCHER) tint = {1.0f, 0.5f, 0.1f};
-            else if (it.type == IT_AMMO_RIFLE) tint = {0.3f, 0.9f, 1.0f};
+            else if (it.type == IT_AMMO_SNIPER) tint = {0.75f, 0.85f, 0.95f};
             else if (it.type == IT_AMMO_NOISE) tint = {0.4f, 1.0f, 0.4f};
             else if (it.type == IT_AMMO_STATIC) tint = {1.0f, 0.58f, 0.2f};
             else if (it.type == IT_AMMO_SHORTWAVE) tint = {1.0f, 0.35f, 0.12f};

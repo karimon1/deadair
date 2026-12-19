@@ -7,40 +7,56 @@ namespace da {
 
 constexpr int kMaxPlayers = 16;
 constexpr int kMaxNameLen = 16;
-constexpr uint16_t kProtocolVersion = 4;
+constexpr uint16_t kProtocolVersion = 5;
 constexpr uint16_t kDefaultPort = 27960;
 
 // ---------------------------------------------------------------- weapons
 enum Weapon : uint8_t {
-    WP_NOISE = 0,     // "NOISE CARBINE": rapid hitscan, starting weapon
-    WP_LAUNCHER = 1,  // "SIGNAL MORTAR": splash projectile, enables mortar-jumps
-    WP_RIFLE = 2,     // "BROADCAST RIFLE": instant beam, long refire
-    WP_STATIC_RIFLE = 3, // AK-derived full-size automatic rifle
-    WP_CUTTER = 4,       // compact AK-derived carbine
+    WP_NOISE = 0,        // DROPOUT: red-dot carbine, starting weapon
+    WP_LAUNCHER = 1,     // BLACKOUT: splash projectile, enables mortar-jumps
+    WP_SNIPER = 2,       // SIGNOFF: scoped bolt-action rifle
+    WP_STATIC_RIFLE = 3, // HARDLINE: full-size automatic rifle
+    WP_CUTTER = 4,       // CROSSTALK: compact, fast automatic
     WP_COUNT
 };
 
 struct WeaponDef {
     const char* name;
-    const char* shortName;
     int refireMs;
-    int damage;
+    int damage;         // body hit
+    float headMul;      // headshot damage multiplier (hitscan)
     int maxAmmo;
     int startAmmo;
-    int pickupAmmo;   // ammo granted by weapon pickup / ammo box
-    float spread;     // radians (hitscan)
+    int pickupAmmo;     // ammo granted by weapon pickup / ammo box
+    float spread;       // radians (hitscan), fired from the hip
+    float adsSpread;    // radians, fully aimed (only used when adsZoom > 1)
     float range;
+    float adsZoom;      // magnification when aiming; 1 = the weapon has no optic
 };
 
 inline const WeaponDef& weaponDef(int w) {
     static const WeaponDef defs[WP_COUNT] = {
-        {"NOISE CARBINE", "NOISE", 100, 8, 200, 100, 50, 0.022f, 4096.0f},
-        {"SIGNAL MORTAR", "MORTAR", 800, 100, 30, 0, 10, 0.0f, 0.0f},
-        {"BROADCAST RIFLE", "RIFLE", 1300, 80, 20, 0, 6, 0.0f, 8192.0f},
-        {"STATIC RIFLE", "STATIC", 100, 15, 180, 0, 45, 0.014f, 4096.0f},
-        {"SHORTWAVE CARBINE", "SHORT", 75, 10, 240, 0, 60, 0.026f, 3072.0f},
+        {"DROPOUT", 100, 15, 2.0f, 200, 100, 50, 0.022f, 0.0025f, 4096.0f, 2.2f},
+        {"BLACKOUT", 800, 100, 1.0f, 30, 0, 10, 0.0f, 0.0f, 0.0f, 1.0f},
+        {"SIGNOFF", 1300, 80, 2.5f, 20, 0, 6, 0.045f, 0.0f, 8192.0f, 4.5f},
+        {"HARDLINE", 100, 21, 2.0f, 180, 0, 45, 0.014f, 0.014f, 4096.0f, 1.0f},
+        {"CROSSTALK", 75, 15, 2.0f, 240, 0, 60, 0.026f, 0.026f, 3072.0f, 1.0f},
     };
     return defs[w < 0 || w >= WP_COUNT ? 0 : w];
+}
+inline bool weaponHasOptic(int w) { return weaponDef(w).adsZoom > 1.0f; }
+
+constexpr float kAimTimeMs = 180.0f;       // hip to fully aimed
+constexpr float kArmorAbsorb = 0.5f;       // share of damage taken by armor while it lasts
+
+// Next owned weapon from `current` in direction `dir` (+1/-1), wrapping around. Weapons missing
+// from `mask` are skipped; returns `current` when nothing else is owned.
+inline int cycleWeapon(int current, unsigned mask, int dir) {
+    for (int i = 1; i < WP_COUNT; ++i) {
+        int w = ((current + dir * i) % WP_COUNT + WP_COUNT) % WP_COUNT;
+        if (mask & (1u << w)) return w;
+    }
+    return current;
 }
 
 constexpr float kRocketSpeed = 900.0f;
@@ -56,9 +72,9 @@ enum ItemType : uint8_t {
     IT_ARMOR,          // +50 armor
     IT_SHARD,          // +5 armor
     IT_LAUNCHER,
-    IT_RIFLE,
+    IT_SNIPER,
     IT_AMMO_LAUNCHER,
-    IT_AMMO_RIFLE,
+    IT_AMMO_SNIPER,
     IT_AMMO_NOISE,
     IT_STATIC_RIFLE,
     IT_SHORTWAVE_CARBINE,
@@ -77,11 +93,11 @@ inline const ItemDef& itemDef(int t) {
     static const ItemDef defs[IT_COUNT] = {
         {"health", "VITAL FLUID", 20000},     {"mega", "MEGA DOSE", 35000},
         {"armor", "CORPORATE ARMOR", 25000},  {"shard", "PLATE", 15000},
-        {"launcher", "SIGNAL MORTAR", 5000},  {"rifle", "BROADCAST RIFLE", 5000},
-        {"ammo_launcher", "MORTAR SHELLS", 15000}, {"ammo_rifle", "RIFLE CELLS", 15000},
-        {"ammo_noise", "NOISE MAG", 15000},
-        {"static_rifle", "STATIC RIFLE", 5000}, {"shortwave_carbine", "SHORTWAVE CARBINE", 5000},
-        {"ammo_static", "STATIC ROUNDS", 15000}, {"ammo_shortwave", "SHORTWAVE ROUNDS", 15000},
+        {"launcher", "BLACKOUT", 5000},  {"sniper", "SIGNOFF", 5000},
+        {"ammo_launcher", "BLACKOUT SHELLS", 15000}, {"ammo_sniper", "SIGNOFF ROUNDS", 15000},
+        {"ammo_noise", "DROPOUT ROUNDS", 15000},
+        {"static_rifle", "HARDLINE", 5000}, {"shortwave_carbine", "CROSSTALK", 5000},
+        {"ammo_static", "HARDLINE ROUNDS", 15000}, {"ammo_shortwave", "CROSSTALK ROUNDS", 15000},
     };
     return defs[t < 0 || t >= IT_COUNT ? 0 : t];
 }

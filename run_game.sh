@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# DEAD AIR - launch the client. Builds it first if needed.
+# SLOPARENA - launch the client. Builds it first if needed.
 # Extra arguments are passed through, e.g.: ./run_game.sh --connect=192.168.1.20:27960 --r_scale=0.75
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

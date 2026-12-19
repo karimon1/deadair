@@ -18,13 +18,12 @@
 namespace da {
 
 enum class EventType : uint8_t {
-    ShotNoise = 0,   // a=shooter, p0=start, p1=end, b=hit flag
-    ShotRifle,       // a=shooter, p0=start, p1=end
+    Shot = 0,        // hitscan: a=shooter, b=ShotHit, c=weapon, p0=start, p1=end (+EVF_HEADSHOT)
     RocketFire,      // a=shooter, p0=pos
     Explosion,       // p0=pos
-    Kill,            // a=killer(255=world), b=victim, c=weapon
+    Kill,            // a=killer(255=world), b=victim, c=weapon (+EVF_HEADSHOT)
     Pickup,          // a=player, b=item type, p0=pos
-    Hit,             // a=attacker, b=victim, c=damage
+    Hit,             // a=attacker, b=victim, c=damage (+EVF_HEADSHOT)
     Respawn,         // a=player, p0=pos
     JumpPad,         // a=player, p0=pos
     Jump,            // a=player, p0=pos
@@ -34,11 +33,15 @@ enum class EventType : uint8_t {
     Countdown,       // a=seconds
 };
 
+enum ShotHit : uint8_t { SHOT_MISS = 0, SHOT_PLAYER = 1, SHOT_WORLD = 2 };
+enum EventFlags : uint8_t { EVF_HEADSHOT = 1 << 0 };
+
 struct GameEvent {
     EventType type;
     uint8_t a = 0, b = 0;
     int16_t c = 0;
     Vec3 p0, p1;
+    uint8_t flags = 0;  // EventFlags
 };
 
 struct PosHistory {
@@ -63,6 +66,7 @@ struct Player {
     int ammo[WP_COUNT] = {};
     float weaponReadyMs = 0;    // ms until weapon may fire again
     float autoSpread = 0;
+    float aimMs = 0;            // how far the optic is raised (0..kAimTimeMs)
     int respawnMs = 0;          // time since death
     int spawnProtectMs = 0;
     int hurtAccumMs = 0;
@@ -149,14 +153,14 @@ public:
 
     // Hitscan helper used by weapons and bots (line of sight).
     bool visible(const Vec3& a, const Vec3& b) const;
-    void killPlayer(int id, int attacker, int weapon);
+    void killPlayer(int id, int attacker, int weapon, bool head = false);
 
 private:
     void spawnPlayer(int id);
     int pickSpawn(int id);
     void fireWeapon(int id, const UserCmd& cmd);
     void fireHitscan(int id, int weapon, const Vec3& start, const Vec3& dir, uint32_t viewTimeMs, float spread);
-    void damage(int victim, int attacker, int amount, const Vec3& dir, float knockScale, int weapon);
+    void damage(int victim, int attacker, int amount, const Vec3& dir, float knockScale, int weapon, bool head = false);
     void radiusDamage(const Vec3& pos, int attacker, int ignore, int maxDamage, float radius);
     void touchItems(int id);
     void recordHistory();

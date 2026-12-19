@@ -1,10 +1,11 @@
 [Desktop Entry]
 Type=Application
-Name=SlopArena
+Name=SLOPARENA
 GenericName=Arena Shooter
 Comment=Fast multiplayer arena combat
-Exec=deadair
-Icon=deadair
+Exec=sloparena
+Icon=sloparena
 Terminal=false
+StartupWMClass=sloparena
 Categories=Game;ActionGame;
 Keywords=shooter;arena;multiplayer;fps;

@@ -14,7 +14,7 @@ is 18 and the jump apex is about 45.
 | `wedge` | `x0 y0 z0 x1 y1 z1 DIR MATERIALS [flags]`: a ramp rising toward `DIR` (`+x -x +z -z`) |
 | `light` | `x y z r g b radius [steady\|flicker\|buzz\|pulse]` |
 | `spawn` | `x y z yaw` |
-| `item` | `TYPE x y z`, including `static_rifle`, `shortwave_carbine`, `ammo_static` and `ammo_shortwave` |
+| `item` | `TYPE x y z`, where TYPE is one of `health mega armor shard launcher sniper static_rifle shortwave_carbine ammo_noise ammo_launcher ammo_sniper ammo_static ammo_shortwave`. Before 1.3.0 `sniper` and `ammo_sniper` were `rifle` and `ammo_rifle` |
 | `pad` | `x0 y0 z0 x1 y1 z1 vx vy vz`: jump-pad trigger volume and launch velocity |
 | `prop` | `MODEL x y z yaw scale`, where MODEL is one of `desk crt chair cabinet cooler plant head camera speaker totem` |
 | `hurt` | `x0 y0 z0 x1 y1 z1 dps`: damage volume |
