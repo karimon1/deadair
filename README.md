@@ -1,5 +1,7 @@
 # SLOPARENA
 
+![SLOPARENA: six suited characters in the LONGWAVE yard](docs/images/banner.jpg)
+
 *A continuous broadcast from Sublevel 9.*
 
 SLOPARENA is a fast multiplayer arena shooter for Linux. It's native C++20 with OpenGL 3.3
@@ -8,6 +10,18 @@ low-budget future that looks like a late-90s institutional broadcast: brutalist 
 interiors, harsh fluorescent light, sickly green-yellow and cold blue, crushed shadows, analog
 video artifacts, and hostile teletext typography. All art, sound, text, models and maps are
 original and procedurally generated in this repository.
+
+## Screenshots
+
+![SLOPARENA title screen](docs/images/title-screen.jpg)
+
+| | |
+|---|---|
+| ![SIGNOFF sniper scope](docs/images/signoff-scope.jpg) SIGNOFF, 4.5x scope | ![DROPOUT red-dot sight](docs/images/dropout-red-dot.jpg) DROPOUT, red dot |
+| ![HARDLINE in the LONGWAVE yard](docs/images/longwave-yard.jpg) HARDLINE on LONGWAVE | ![BLACKOUT mortar on SUBLEVEL 9](docs/images/blackout-mortar.jpg) BLACKOUT on SUBLEVEL 9 |
+
+All frames were rendered by the game, with characters posed for the camera. The name was added to
+the banner and the four weapon shots afterwards.
 
 ## Quick start
 
